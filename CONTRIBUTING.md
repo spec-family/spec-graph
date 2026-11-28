@@ -141,6 +141,50 @@ shards by their minutes over each one's initial run of the suite, which its
 log states: the same shard took 12 and 17 minutes on runners whose initial
 runs took 15 and 20 seconds.
 
+The gate, `break` in `stryker.config.mjs`, sits below the last full sweep on
+the hosted runner, which governs because it is where the build fails. Its
+figures since the passes over the survivors: 97.37% over 12,202 mutants on
+ce4a666 (run 43471061378), 97.27% over 11,535 on 842c980 (run 43063987315),
+97.25% over 11,408 on eeecb9a (run 42573064794), 97.24% over 11,408 on 2bc14b6
+(run 42492974252), 97.06% over 10,757 on cb0f463 (run 42423287185), 97.05%
+over 10,712 on a5f9db3 (run 42412517451), 96.95% over 10,462 on b5d0bfb (run
+42399032585), as over 10,460 on ec488cb (run 42395078442), 96.59% over 9,149
+on ded84ce (run 40317444875), 96.51% over 8,861 once nothing a mutator reads
+stood under an `as` (run 38158750946; ADR-0007, 2026-10-12), 96.50% over 8,841
+on ec232ac before that, and 96.28% on d5f9abd after two passes over the
+survivors of every module killed 1,492 of them and found thirteen defects
+(ADR-0007). The gate moved from 70 to 90 and then 93 with those passes.
+Before them, 73.41% governed, measured once the tests stopped racing each
+other on disk. Every earlier hosted figure, 76.83% at 0.5.0 among them,
+carried about three points of false kills from those races (ADR-0007), and so
+did the local 80.54%. The racing rebuilds of one source spread over 0.44
+points; two race-free sweeps read 73.41 and 73.39.
+
+The noise is wider than it looks. `perTest` attribution moves with worker
+count, with how many files are mutated, and with the platform, by up to
+sixteen points on a single file, and two runs of *identical source* on one
+machine moved nine untouched files by more than a point each, in both
+directions. An incremental run, against a full rebuild of the same commit,
+read 3.18 points high at 0.3.0, 1.29 low at 0.4.0 and 0.40 low at 0.5.0. Its
+cost varies as much: 110 minutes when a broad change left nothing to reuse, 64
+when half the corpus was reused.
+
+Timeouts count as detections. 259 mutants were detected by timeout on 58a5389,
+and 67 to 70 since the scans stepped past an empty match (ADR-0007,
+2026-10-01): 186 of those 259 were an emptied phrase or table that never
+ended, and now fail an assertion. Losing every timeout left would take 96.59
+to 95.87, where it took 96.32 to 93.23. The 283 of 8f5e6e8 were replayed by
+hand (ADR-0007, 2026-09-30): two are killed by an assertion, and 281 never
+ended, so no runner, however fast, turns one into a survivor.
+
+One runner took 166 to 171 minutes for the sweep. Running a mutant's quickest
+test files first (`vitest.mutation.config.ts`) took a seventh off it, all of
+it from the mutants that are not static (ADR-0007, 2026-10-11). `extract.ts`
+has a shard to itself, since a file cannot be split, and is no longer the
+floor. Balanced on the timeline's minutes, the shards took 10 to 13 minutes
+each on a runner that takes 17 seconds for the initial run, and 9 to 15 as
+the runners went in the sweep of the table.
+
 Stryker makes no mutant of anything under a TypeScript `as`, so nothing a test
 should hold may stand under one: not the `i - 1` of `lines[i - 1] as string`,
 not the entries of a table written `{ ... } as const`. Hoist the value to a
@@ -173,6 +217,13 @@ what caught a clause of the language specification being read backwards, and it
 is the pattern to copy for anything else that re-implements something standard.
 `glob.ts` holds the glob dialect it adopted to the one it replaced the same way:
 every difference between the two readings must be one ADR-0022 names.
+
+Where no oracle exists, a corpus written to break new parsing code, run
+through the binary, finds what the suite does not. Three bugs in the register
+work were found that way and none of them by the suite: a link column read the
+label instead of the destination, a path lost its underscores to emphasis
+stripping, and one `/g` regex shared between a scan and a helper called from
+inside that scan reset its own cursor and exhausted the heap.
 
 ## Releasing
 

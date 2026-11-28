@@ -47,86 +47,53 @@ These are not preferences. Breaking one is a decision that needs an ADR.
 
 ## Verification
 
-All four must pass before anything is called done.
+All of these pass before anything is called done.
 
 ```bash
 npm run lint            # tsc --noEmit
 npm test                # vitest
+npm run build           # tsc -> dist/, which the selfcheck runs
 npm run selfcheck       # spec-graph validates its own ADRs
-npm run test:mutation   # stryker; about 75 minutes locally
 ```
+
+`bin/spec-graph.js` is a shim over `dist/cli.js`, so the selfcheck, and any
+run of the binary against a fixture, checks the last build: build first, or a
+fix reads as if it had failed.
+
+**Mutation testing runs only in GitHub Actions**, in `mutation.yml`: an
+incremental sweep on every pull request, the full sweep on main, both in four
+shards and gated on their merged report, never on a shard (ADR-0019). Do not
+run Stryker locally. For new or changed code, replay its likely mutants by
+hand: write the mutation into the source, run the test files that cover it,
+watch one fail, restore the source.
 
 Two thresholds are regression guards, set below the last measurement. They move
 **up** when the measurement moves further than the noise, and **never** down to
-accommodate a regression:
+accommodate a regression. If a change lowers either, the fix is the change, not
+the threshold.
 
-- **Mutation score >= 93** (`break` in `stryker.config.mjs`). **97.37% on the
-  hosted runner** governs - it is where the build fails - measured over 12,202
-  mutants on ce4a666 (run 43471061378), 97.27% over 11,535 on 842c980 (run
-  43063987315), 97.25% over 11,408 on eeecb9a (run 42573064794), 97.24%
-  over 11,408 on 2bc14b6 (run 42492974252), 97.06% over 10,757 on cb0f463 (run
-  42423287185), 97.05% over 10,712 on a5f9db3 (run
-  42412517451), 96.95% over 10,462 on b5d0bfb (run 42399032585), as over
-  10,460 on ec488cb (run 42395078442), 96.59% over 9,149 on ded84ce (run
-  40317444875), 96.51% over 8,861 once nothing a
-  mutator reads stood under an `as` (run 38158750946; ADR-0007, 2026-10-12),
-  96.50% over 8,841 on ec232ac before that, and
-  96.28% on d5f9abd after two passes over the survivors of every module killed
-  1,492 of them and found thirteen defects (ADR-0007). Before them, 73.41% governed, measured
-  once the tests stopped racing each other on disk. Every earlier hosted figure, 76.83%
-  at 0.5.0 among them, carried about three points of false kills from those
-  races (ADR-0007), and so did the local 80.54%. `perTest` attribution moves
-  with worker count, with how many files are mutated, and with the platform, by
-  up to sixteen points on a single file - and two runs of *identical source* on
-  one machine moved nine untouched files by more than a point each, in both
-  directions. The racing rebuilds of one source spread over 0.44 points; two
-  race-free sweeps read 73.41 and 73.39. An incremental run is a fast signal and
-  not a verdict, in **either** direction: against a full rebuild of the same
-  commit it read 3.18 points high at 0.3.0, 1.29 low at 0.4.0 and 0.40 low at
-  0.5.0. Its cost varies as much - 110 minutes when a broad change left nothing
-  to reuse, 64 when half the corpus was reused. See ADR-0007. The guard moved
-  from 70 to 90 and then 93 with those passes. 259 mutants were detected by
-  timeout on 58a5389, and 67 to 70 since the scans stepped past an empty match
-  (ADR-0007, 2026-10-01): 186 of those 259 were an emptied phrase or table
-  that never ended, and now fail an assertion. Losing every timeout left
-  would take 96.59 to 95.87, where it took 96.32 to 93.23. The 283 of 8f5e6e8
-  were replayed by hand (ADR-0007, 2026-09-30): two are killed by an
-  assertion, and 281 never ended, so no runner, however fast, turns one into a
-  survivor. A mutant a test catches only by being slow is a reason to
-  strengthen tests, never to move the floor. One runner took 166 to
-  171 minutes for the sweep. CI splits it into four shards, and the gate is
-  applied to their merged report, never to a shard (ADR-0019). A mutant's test
-  files run the quickest first there (`vitest.mutation.config.ts`), which took
-  a seventh off the sweep, all of it from the mutants that are not static
-  (ADR-0007, 2026-10-11). `extract.ts` has a shard to itself, since a file
-  cannot be split, and is no longer the floor. A shard's minutes follow its
-  runner, so the shards are balanced on the minutes
-  `scripts/mutation-timeline.mjs` reads off a sweep's log, shard by shard,
-  each over its own initial run of the suite: 10 to 13 minutes a shard on a
-  runner that takes 17 seconds for that run, and 9 to 15 as the runners went
-  in the sweep of the table.
-  The time is the work: a static mutant runs the whole suite, so a slow test can
-  cost its duration once for each of them. There are 1,417, most of them
-  vocabulary tables built at import. A test that analyses a corpus in a
-  `describe` body or at module scope turns everything that corpus reaches static
-  too - analyse inside the test (ADR-0007). Check the headroom before adding one.
+- **Mutation score >= 93** (`break` in `stryker.config.mjs`). The full sweep
+  on the hosted runner governs, since that is where the build fails: 97.37%
+  over 12,202 mutants on ce4a666 (run 43471061378). An incremental run is a
+  fast signal and not a verdict, in **either** direction. The figure's
+  history, and the noise in it, are in `CONTRIBUTING.md` (Testing) and ADR-0007.
 - **Coverage floors** in `vitest.config.ts`. Branches sits lowest on purpose;
   the remainder is defensive fallbacks and platform paths of which only one can
   run per machine.
 
-If a change lowers either, the fix is the change, not the threshold.
+**The time is the work.** A static mutant runs the whole suite, so a slow test
+costs its duration once for each of them. There are 1,417, most of them
+vocabulary tables built at import. A test that analyses a corpus in a
+`describe` body or at module scope turns everything that corpus reaches static
+too - analyse inside the test (ADR-0007). Check the headroom before adding one.
+A mutant a test catches only by being slow is a reason to strengthen tests,
+never to move the floor.
 
 **Read a per-file mutation drop as a question, not an answer.** Timeouts count
 as detections and are timing-sensitive, and `perTest` coverage mis-attributes
 async filesystem tests - `runner.ts` has reported ten points below its real
-figure for both reasons. Confirm a drop by mutating the line by hand, or
-re-measure that one file:
-
-```bash
-npx --no-install stryker run --mutate src/runner.ts --coverageAnalysis all   # seconds, and honest
-```
-
-See `docs/adr/0007-mutation-testing.md`.
+figure for both reasons. Confirm a drop by mutating the line by hand. See
+`docs/adr/0007-mutation-testing.md`.
 
 Run a tool through `npm run <script>` or `npx --no-install <tool>`, as above,
 never a bare `npx <name>`: before `npm ci` that fetches whatever the registry
@@ -182,7 +149,7 @@ no test and leave a comment saying why. Padding the mutation score with
 assertions that restate the implementation is worse than a lower number.
 
 Read the survivor list, not just the score. It is the more useful output:
-`reports/mutation/index.html` after a run.
+the `mutation-report` artifact of a sweep.
 
 **Nothing a mutant could change stands under an `as`.** Stryker passes over the
 whole of a cast, so no test is held to what is written there. Hoist the value
@@ -214,17 +181,10 @@ pattern.
 
 Mutation testing measures what the tests assert. It cannot find a case nobody
 thought of, so **probe new parsing code against a corpus written to break it**
-before trusting the score. Where the thing being written already exists
-somewhere else, compare against it rather than against your own beliefs:
-the matcher behind `~=`, spec-core's now, is verified by running both it and
-`RegExp` over a generated corpus, which is what caught a clause of the
-language specification being read backwards. Three bugs in the register work
-were found that way
-and none of them by the suite: a link column read the label instead of the
-destination, a path lost its underscores to emphasis stripping, and one `/g`
-regex shared between a scan and a helper called from inside that scan reset its
-own cursor and exhausted the heap. Write the fixture, run the binary, read the
-edges.
+before trusting the score, and where the thing being written already exists
+somewhere else, compare against it rather than against your own beliefs
+(`CONTRIBUTING.md`, Testing, has the cases that found what the suite did not).
+Write the fixture, run the binary, read the edges.
 
 ## Prose
 

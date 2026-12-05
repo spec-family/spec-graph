@@ -1386,12 +1386,23 @@ function statusLabel(
  * 2026-11-12). Only one that opens with it: a sentence that mentions an
  * approach rejected elsewhere retires nothing, nor does a line of it that
  * wraps to begin with the word.
+ *
+ * A section that holds only a list is a history read to its end: the last
+ * entry that names a status is the status, `- Proposed`, `- Accepted` is
+ * accepted. A history is written oldest first, as adr-tools and MADR append
+ * to it, so a list written newest first reads as its oldest entry
+ * (ADR-0002, amended 2026-12-05). A retirement anywhere still wins.
  */
 function statusSectionBody(
   scanned: ScannedDocument,
   headingLine: number,
 ): { text: string; start: number; end: number } | null {
   let first: { text: string; start: number; end: number } | null = null;
+  // Whether every line that opens a paragraph is a list entry, and the last
+  // entry that names a status.
+  let onlyList = true;
+  let last: { text: string; start: number; end: number } | null = null;
+  const settled = (): { text: string; start: number; end: number } | null => (onlyList && last !== null ? last : first);
   // The first line opens a paragraph, though whether it does is asked only of
   // the lines after it: a mutant that starts this false is equivalent.
   let fresh = true;
@@ -1402,14 +1413,19 @@ function statusSectionBody(
     // Code or a heading ends the section, and before any line it leaves it
     // empty - a setext heading too, whose text line does not start with `#`
     // and read as the status.
-    if (!isMarkdownLine(line) || opensHeading(scanned, line.line)) return first;
+    if (!isMarkdownLine(line) || opensHeading(scanned, line.line)) return settled();
     const trimmed = line.content.trim();
     const offset = line.contentStart + line.content.indexOf(trimmed);
     // A list under Status is a status history, read entry by entry.
     const cleaned = trimmed.replace(/^[-*+]\s+/, '');
     const start = offset + (trimmed.length - cleaned.length);
     const reading = { text: cleaned, start, end: start + cleaned.length };
-    const opens = fresh || cleaned !== trimmed;
+    const entry = cleaned !== trimmed;
+    const opens = fresh || entry;
+    // A line that is no entry and opens a paragraph, as the first line does,
+    // makes the section prose. One that continues an entry is part of it.
+    if (!entry && fresh) onlyList = false;
+    if (entry && phaseOf(cleaned) !== 'unknown') last = reading;
     fresh = false;
     if (first === null) {
       // A first line that retires the document already says what any later one could.
@@ -1419,7 +1435,7 @@ function statusSectionBody(
     }
     if (opens && opensRetired(cleaned)) return reading;
   }
-  return first;
+  return settled();
 }
 
 /* -------------------------------------------------------------------------- */

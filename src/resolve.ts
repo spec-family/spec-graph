@@ -452,9 +452,10 @@ function resolveOne(
   }
 
   if (isExternal(bare)) return null;
-  // A destination that is an ellipsis alone, `[NN](…)`, is a link not
-  // written yet, as a sentence describing a template writes one. Three dots
-  // name nothing already: a target's trailing dots are the sentence's.
+  // A destination that is an ellipsis character alone, `[NN](…)`, is a link
+  // not written yet, as a sentence describing a template writes one. Only
+  // U+2026 is matched: three ASCII dots name nothing already, since a target's
+  // trailing dots are the sentence's.
   if (ELLIPSIS.test(bare)) return null;
   // A link to source code, an image or a config file is not a specification
   // reference. Validating it would report an error on the most ordinary thing a

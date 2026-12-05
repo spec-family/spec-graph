@@ -225,6 +225,7 @@ describe('the rows still open', () => {
           { key: 'refund-fee', status: 'open', line: 7 },
           { key: 'refund-bank', status: 'shipped', line: 8 },
         ],
+        targets: [],
       },
     ]);
   });
@@ -254,7 +255,7 @@ describe('the rows still open', () => {
       expect(verbose.out).toContain('3 open - open 1, proposed 1, decided 0, done 1, shipped 1\n    review.md:6  refund-reason  proposed\n    review.md:7  refund-fee  open\n    review.md:8  refund-bank  shipped\n');
       const json = JSON.parse((await run('check', '--format', 'json')).out);
       expect(json.registers).toEqual([
-        { file: 'review.md', statuses: { open: 1, proposed: 1, decided: 0, done: 1, shipped: 1 }, open: expect.arrayContaining([{ key: 'refund-fee', status: 'open', line: 7 }]) },
+        { file: 'review.md', statuses: { open: 1, proposed: 1, decided: 0, done: 1, shipped: 1 }, open: expect.arrayContaining([{ key: 'refund-fee', status: 'open', line: 7 }]), targets: [] },
       ]);
     } finally {
       await rm(root, { recursive: true, force: true });

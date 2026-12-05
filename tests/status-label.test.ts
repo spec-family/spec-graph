@@ -74,9 +74,34 @@ describe('a status label in the preamble', () => {
   });
 });
 
+describe('a status label opening a bullet list item, as MADR 2 writes it', () => {
+  it.each([
+    ['with a star', '* Status: accepted', 'active "accepted"'],
+    ['with a dash, naming its successor', '- Status: superseded by [ADR-0005](0005-cache.md)', 'retired "superseded by [ADR-0005](0005-cache.md)"'],
+    ['with a plus, bold', '+ **Status:** proposed', 'draft "proposed"'],
+    ['bold, the colon outside', '* **Status**: Superseded', 'retired "Superseded"'],
+    ['indented by three spaces, a tab after the marker', '   -	Status: Draft', 'draft "Draft"'],
+  ])('is read %s', (_, line, expected) => {
+    expect(status(doc('# Cache design', '', line, '* Deciders: the cache team', '* Date: 2026-11-01', '', '## Context', '', 'Words.'))).toBe(expected);
+  });
+
+  it('is the first label in the preamble, and a list item after it changes nothing', () => {
+    expect(status(doc('# Cache design', '', 'Status: Draft', '', '* Status: accepted', '', '## Context'))).toBe('draft "Draft"');
+    expect(status(doc('# Cache design', '', '- Status: accepted', '', '## Context', '', '- Status: superseded'))).toBe('active "accepted"');
+  });
+
+  it('ranks below a status section, as the plain label does', () => {
+    expect(status(doc('# Cache design', '', '* Status: accepted', '', '## Status', '', 'Superseded'))).toBe('retired "Superseded"');
+  });
+});
+
 describe('a line spec-guard does not read as the status label', () => {
   it.each([
-    ['in a list', '- **Status**: Superseded'],
+    ['in an ordered list', '1. Status: Superseded'],
+    ['in a list whose marker has no space after it', '-Status: Superseded'],
+    ['in a list item in single emphasis', '* *Status*: Superseded'],
+    ['in a list item indented into code', '    - Status: Superseded'],
+    ['after a list item that opens with something else', '- Deciders: Status: Superseded'],
     ['in a block quote', '> Status: Superseded'],
     ['in single emphasis', '*Status*: Superseded'],
     ['without a colon', 'Status reports are Superseded weekly'],

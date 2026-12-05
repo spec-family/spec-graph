@@ -80,6 +80,7 @@ describe('a status label opening a bullet list item, as MADR 2 writes it', () =>
     ['with a dash, naming its successor', '- Status: superseded by [ADR-0005](0005-cache.md)', 'retired "superseded by [ADR-0005](0005-cache.md)"'],
     ['with a plus, bold', '+ **Status:** proposed', 'draft "proposed"'],
     ['bold, the colon outside', '* **Status**: Superseded', 'retired "Superseded"'],
+    ['with more than one space after the marker', '-   Status: accepted', 'active "accepted"'],
     ['indented by three spaces, a tab after the marker', '   -	Status: Draft', 'draft "Draft"'],
   ])('is read %s', (_, line, expected) => {
     expect(status(doc('# Cache design', '', line, '* Deciders: the cache team', '* Date: 2026-11-01', '', '## Context', '', 'Words.'))).toBe(expected);

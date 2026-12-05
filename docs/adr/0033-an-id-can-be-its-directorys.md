@@ -57,10 +57,13 @@ the id of its file's directory: the directory, a `/` and the id.**
   did, since a file answers to its path in either scope, and a link written
   as the new id, `docs/b/provider`, reaches its page: a target written as a
   path is looked for as an id before its last segment is, which named every
-  page that shares it.
+  page that shares it. That lookup holds in either scope: under the default,
+  a link whose path, resolved from its document, is an id with a `/` in it,
+  `id: guides/setup`, reaches that document before
+  the path's last segment is tried as an id (amended 2026-12-06).
 - **The default is `"repository"`**, the reading of every earlier version,
   and any other value is a configuration problem. A run without the key reads
-  every id as it did.
+  every id as it did; only the lookup above is new to it.
 
 A repository that holds decision records and a site needs no more than the
 one key: its records are numbered and stay global, and its pages are named

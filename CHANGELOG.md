@@ -15,6 +15,24 @@ records.
 
 ### Breaking
 
+- **Every JSON document opens with the family's envelope, and the check
+  report takes the family's names** (spec-core ADR-0005, amended
+  2026-11-12). `check --format json`, `query --format json`, `graph
+  --graph-format json`, `diff --format json` and `--record-baseline
+  --format json` write `tool`, `toolVersion`, `schemaVersion` and
+  `command` first, and no longer write `version`. Each `schemaVersion` is 2.
+  In the check report, `diagnostics` is `findings`, a severity is `error`,
+  `warning` or `note` where it was `error`, `warn` or `info`, and
+  `summary.infos` is `summary.notes`. The family added the envelope beside
+  the old fields in round 29 and removed them in round 30; spec-graph skipped
+  the additive step, so the envelope and the removals ship together, in this
+  release. `diff` reads an export at `schemaVersion` 2 and at the `version` 1
+  before it. The baseline file keeps its `version`, and a configuration
+  still takes `warn` and `info` beside `warning` and `note`.
+  Upgrading: a script that reads the JSON reads `findings` for
+  `diagnostics`, `summary.notes` for `summary.infos`, `warning` and `note`
+  for `warn` and `info`, and `schemaVersion` for `version`.
+
 - **A Makefile that includes another is read** (ADR-0029, amended
   2026-12-05). `include`, `-include` and `sinclude` are read from the
   Makefile's directory, and theirs too, each file once, where the Makefile
@@ -33,7 +51,10 @@ records.
   repository's; the old id stays an alias, resolving where it is unique and
   `ambiguous-reference` where it is not. A link written as a path is now
   looked for as an id before its last segment, so `docs/auth/provider`
-  reaches its page. The default, `"repository"`, changes nothing.
+  reaches its page. That lookup holds under the default, `"repository"`,
+  too: a link whose resolved path is an id with a `/` in it, such as
+  `id: guides/setup`, reaches that document before the path's last segment
+  is tried. Nothing else changes under the default.
   Upgrading: setting the key changes the ids a baseline names; record it
   again.
 

@@ -144,10 +144,13 @@ every finding, so a bot can annotate a diff:
 
 ```json
 {
-  "version": 1,
+  "tool": "spec-graph",
+  "toolVersion": "0.27.0",
+  "schemaVersion": 2,
+  "command": "check",
   "ok": false,
-  "summary": { "documents": 7, "items": 7, "edges": 18, "openObligations": 6, "errors": 5 },
-  "diagnostics": [
+  "summary": { "documents": 7, "items": 7, "edges": 18, "openObligations": 6, "errors": 5, "warnings": 0, "notes": 0 },
+  "findings": [
     {
       "rule": "ghost-handover",
       "severity": "error",
@@ -162,6 +165,16 @@ every finding, so a bot can annotate a diff:
   ]
 }
 ```
+
+It opens with the family's envelope, as every JSON document a command writes
+does - `query --format json`, `graph --graph-format json` and `diff --format
+json` too: `tool`, `toolVersion`, the release that wrote it, `command`, and
+`schemaVersion`, which moves when a field is removed, renamed or given
+another meaning and not when one is added. A severity is `error`, `warning`
+or `note`, as SARIF writes them, and `summary` counts each (spec-core's
+[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
+amended 2026-11-12). The baseline is no such document, and keeps its own
+`version`.
 
 Two fields say what the run read nothing in. `summary.duplicateIdFiles` is
 the files left out of the graph for an id another file already has, each
@@ -210,7 +223,9 @@ It names only what it can tell apart:
 - Findings are left to `--baseline`, which already reports what is new.
 
 Each export is read from where its path was typed, with a `\` a separator,
-as a baseline is.
+as a baseline is. An export at `schemaVersion` 2 is read, and so is one at
+the `version` 1 a release before 0.27.0 wrote, so a base branch's export kept
+from the release before still compares.
 
 The exit code is `0` whether anything changed or not: a diff describes, and
 `check` gates. See

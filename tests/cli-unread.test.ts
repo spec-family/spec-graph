@@ -941,7 +941,8 @@ describe('an option a recording does not read', () => {
   });
 
   it('writes nothing where it is refused, and what it recorded as a document where JSON is asked for', async () => {
-    const { readdir } = await import('node:fs/promises');
+    const { readdir, readFile } = await import('node:fs/promises');
+    const PACKAGE_VERSION = (JSON.parse(await readFile('package.json', 'utf8')) as { version: string }).version;
     await withRepo('record-unread', TWICE, async (root) => {
       const check = ['check', '--root', root, '--no-config', '--record-baseline', 'debt.json'];
       expect(await run(...check, '--strict')).toEqual({ code: EXIT_ERROR, out: '', err: `spec-graph: ${unread('--strict')}\n` });
@@ -950,7 +951,7 @@ describe('an option a recording does not read', () => {
       // The line where a document was asked for was what a script failed to parse.
       expect(await run(...check, '--format', 'json')).toEqual({
         code: EXIT_OK,
-        out: `${JSON.stringify({ version: 1, recorded: { file: 'debt.json', findings: 2, entries: 1 } }, null, 2)}\n`,
+        out: `${JSON.stringify({ tool: 'spec-graph', toolVersion: PACKAGE_VERSION, schemaVersion: 2, command: 'check', recorded: { file: 'debt.json', findings: 2, entries: 1 } }, null, 2)}\n`,
         err: '',
       });
       // For a person, and for Markdown, which the line reads as already.
@@ -959,7 +960,10 @@ describe('an option a recording does not read', () => {
       }
       // What chooses the findings is read, in the document too.
       expect(JSON.parse((await run(...check, '--format', 'json', '--rule', 'broken-reference=off')).out)).toEqual({
-        version: 1,
+        tool: 'spec-graph',
+        toolVersion: PACKAGE_VERSION,
+        schemaVersion: 2,
+        command: 'check',
         recorded: { file: 'debt.json', findings: 0, entries: 0 },
       });
     });

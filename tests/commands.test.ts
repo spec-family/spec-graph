@@ -409,7 +409,7 @@ describe('the manifest nearest a directory, read from disk', () => {
       expect((await run(doc('# Claude', '', 'Run `npm run lint`.'))).code).toBe(EXIT_OK);
       const failed = await run(doc('# Claude', '', 'Run `npm run lnt`.'));
       expect(failed.code).toBe(EXIT_FAILED);
-      expect(JSON.parse(failed.out).diagnostics.map((d: { rule: string; target: string }) => [d.rule, d.target])).toEqual([['missing-command', 'lnt']]);
+      expect(JSON.parse(failed.out).findings.map((d: { rule: string; target: string }) => [d.rule, d.target])).toEqual([['missing-command', 'lnt']]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

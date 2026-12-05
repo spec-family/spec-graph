@@ -160,14 +160,19 @@ describe('check', () => {
   it('emits machine-readable output with positions intact', async () => {
     const result = await run('check', '--root', DEMO, '--format', 'json');
     const report: {
-      version: number;
+      tool: string;
+      toolVersion: unknown;
+      schemaVersion: number;
+      command: string;
       ok: boolean;
-      diagnostics: { rule: string; line: number; column: number; related: unknown[] }[];
+      findings: { rule: string; line: number; column: number; related: unknown[] }[];
     } = JSON.parse(result.out);
-    expect(report.version).toBe(1);
+    // The family's envelope, with the release the command runs as.
+    expect([report.tool, typeof report.toolVersion, report.schemaVersion, report.command]).toEqual(['spec-graph', 'string', 2, 'check']);
+    expect(report).not.toHaveProperty('version');
     expect(report.ok).toBe(false);
-    expect(report.diagnostics.length).toBeGreaterThan(0);
-    for (const diagnostic of report.diagnostics) {
+    expect(report.findings.length).toBeGreaterThan(0);
+    for (const diagnostic of report.findings) {
       expect(diagnostic.line).toBeGreaterThan(0);
       expect(diagnostic.column).toBeGreaterThan(0);
     }
@@ -596,7 +601,7 @@ describe('strict mode', () => {
     // places with the same hints; a flag that also changed what was detected
     // would make the non-strict run untrustworthy.
     const parse = (text: string): { rule: string; line: number; message: string }[] =>
-      JSON.parse(text).diagnostics.map((d: { rule: string; line: number; message: string }) => ({
+      JSON.parse(text).findings.map((d: { rule: string; line: number; message: string }) => ({
         rule: d.rule,
         line: d.line,
         message: d.message,
@@ -618,27 +623,27 @@ describe('strict mode', () => {
       '--format',
       'json',
     );
-    const report: { diagnostics: { rule: string; severity: string; escalated: boolean }[] } = JSON.parse(exempted.out);
-    const kept = report.diagnostics.find((d) => d.rule === 'unreciprocated-supersession');
-    expect(kept?.severity).toBe('warn');
+    const report: { findings: { rule: string; severity: string; escalated: boolean }[] } = JSON.parse(exempted.out);
+    const kept = report.findings.find((d) => d.rule === 'unreciprocated-supersession');
+    expect(kept?.severity).toBe('warning');
     expect(kept?.escalated).toBe(false);
-    const raised = report.diagnostics.find((d) => d.rule === 'reference-outside-corpus');
+    const raised = report.findings.find((d) => d.rule === 'reference-outside-corpus');
     expect(raised?.severity).toBe('error');
     expect(raised?.escalated).toBe(true);
   });
 
   it('marks the escalation in the machine-readable report too', async () => {
     const strict = await run('check', ...WARN, '--strict', '--format', 'json');
-    const report: { strict: boolean; ok: boolean; diagnostics: { escalated: boolean }[] } = JSON.parse(strict.out);
+    const report: { strict: boolean; ok: boolean; findings: { escalated: boolean }[] } = JSON.parse(strict.out);
     expect(report.strict).toBe(true);
     expect(report.ok).toBe(false);
-    expect(report.diagnostics.every((d) => d.escalated)).toBe(true);
+    expect(report.findings.every((d) => d.escalated)).toBe(true);
 
     const lenient = await run('check', ...WARN, '--format', 'json');
-    const plain: { strict: boolean; ok: boolean; diagnostics: { escalated: boolean }[] } = JSON.parse(lenient.out);
+    const plain: { strict: boolean; ok: boolean; findings: { escalated: boolean }[] } = JSON.parse(lenient.out);
     expect(plain.strict).toBe(false);
     expect(plain.ok).toBe(true);
-    expect(plain.diagnostics.every((d) => !d.escalated)).toBe(true);
+    expect(plain.findings.every((d) => !d.escalated)).toBe(true);
   });
 
   it('changes nothing on a corpus with no warnings to raise', async () => {
@@ -676,6 +681,9 @@ describe('query', () => {
     const parsed: { count: number; matches: { nodes: { id: string; phase: string }[] }[] } = JSON.parse(result.out);
     expect(parsed.count).toBe(2);
     expect(parsed.matches[0]?.nodes[0]?.phase).toBe('retired');
+    expect(parsed).toMatchObject({ tool: 'spec-graph', schemaVersion: 2, command: 'query' });
+    expect(typeof (parsed as unknown as { toolVersion: unknown }).toolVersion).toBe('string');
+    expect(parsed).not.toHaveProperty('version');
   });
 
   it('points at the character of a selector that failed to parse', async () => {
@@ -763,7 +771,8 @@ describe('diff', () => {
       const markdown = await run('diff', `${dir}/before.json`, `${dir}/after.json`, '--format', 'markdown');
       expect(markdown.out).toMatch(/^### spec-graph diff\n\n1 relation changed\.\n/);
       const json = await run('diff', `${dir}/before.json`, `${dir}/after.json`, '--format', 'json');
-      expect(JSON.parse(json.out)).toMatchObject({ version: 1, verdict: '1 relation changed.' });
+      expect(JSON.parse(json.out)).toMatchObject({ tool: 'spec-graph', schemaVersion: 2, command: 'diff', verdict: '1 relation changed.' });
+      expect(typeof JSON.parse(json.out).toolVersion).toBe('string');
     });
   });
 
@@ -861,7 +870,8 @@ describe('diff', () => {
     const { readFile } = await import('node:fs/promises');
     const { version } = JSON.parse(await readFile('package.json', 'utf8')) as { version: string };
     const exported = await run('graph', '--root', DEMO, '--graph-format', 'json');
-    expect(JSON.parse(exported.out)).toMatchObject({ version: 1, generator: { name: 'spec-graph', version } });
+    expect(JSON.parse(exported.out)).toMatchObject({ tool: 'spec-graph', toolVersion: version, schemaVersion: 2, command: 'graph', generator: { name: 'spec-graph', version } });
+    expect(JSON.parse(exported.out)).not.toHaveProperty('version');
   });
 });
 
@@ -1570,11 +1580,11 @@ describe('GitLab Code Quality', () => {
     expect(gitlab.code).toBe(EXIT_FAILED);
     const issues = JSON.parse(gitlab.out) as Issue[];
     const json = JSON.parse((await run('check', '--root', LEGACY, '--no-config', '--format', 'json')).out) as {
-      diagnostics: { rule: string; file: string; line: number }[];
+      findings: { rule: string; file: string; line: number }[];
     };
     // One issue per finding, in the same order, on the same line.
     expect(issues.map((issue) => [issue.check_name, issue.location.path, issue.location.lines.begin])).toEqual(
-      json.diagnostics.map((diagnostic) => [diagnostic.rule, diagnostic.file, diagnostic.line]),
+      json.findings.map((diagnostic) => [diagnostic.rule, diagnostic.file, diagnostic.line]),
     );
     expect(new Set(issues.map((issue) => issue.fingerprint)).size).toBe(issues.length);
     for (const issue of issues) expect(issue.location.path).not.toContain(String.fromCharCode(92));
@@ -1626,13 +1636,13 @@ describe('GitHub workflow commands', () => {
     const github = await run('check', '--root', LEGACY, '--no-config', '--format', 'github');
     expect(github.code).toBe(EXIT_FAILED);
     const json = JSON.parse((await run('check', '--root', LEGACY, '--no-config', '--format', 'json')).out) as {
-      diagnostics: { rule: string; severity: string; file: string; line: number }[];
+      findings: { rule: string; severity: string; file: string; line: number }[];
     };
-    const level: Record<string, string> = { error: 'error', warn: 'warning', info: 'notice' };
+    const level: Record<string, string> = { error: 'error', warning: 'warning', note: 'notice' };
     expect(commands(github.out)).toEqual(
-      json.diagnostics.map((diagnostic) => [level[diagnostic.severity], diagnostic.file, String(diagnostic.line), diagnostic.rule]),
+      json.findings.map((diagnostic) => [level[diagnostic.severity], diagnostic.file, String(diagnostic.line), diagnostic.rule]),
     );
-    expect(json.diagnostics.length).toBeGreaterThan(1);
+    expect(json.findings.length).toBeGreaterThan(1);
   });
 
   it('marks a finding only --strict made an error, and writes nothing for a clean run', async () => {

@@ -158,7 +158,7 @@ describe('what the configuration decides', () => {
 
   it('caps the evidence under each finding at its "maxRelated"', async () => {
     const related = async (root: string): Promise<number[]> =>
-      (JSON.parse((await run('check', '--root', root, '--format', 'json')).out) as { diagnostics: { related: unknown[] }[] }).diagnostics.map(
+      (JSON.parse((await run('check', '--root', root, '--format', 'json')).out) as { findings: { related: unknown[] }[] }).findings.map(
         (diagnostic) => diagnostic.related.length,
       );
     await withRepo('cli-related', { '.spec-graph.json': '{ "patterns": ["docs/**/*.md"] }\n', ...GHOST }, async (root) => {
@@ -464,7 +464,7 @@ describe('a brace alternative with a leading slash', () => {
     const json = JSON.parse(result.out) as {
       summary: { durationMs?: number };
       files: string[];
-      diagnostics: { target?: string }[];
+      findings: { target?: string }[];
       suppressed: { target: string }[];
     };
     delete json.summary.durationMs;
@@ -472,7 +472,7 @@ describe('a brace alternative with a leading slash', () => {
       code: result.code,
       err: result.err,
       files: json.files,
-      reported: json.diagnostics.map((diagnostic) => diagnostic.target),
+      reported: json.findings.map((diagnostic) => diagnostic.target),
       passedOver: json.suppressed.map((suppressed) => suppressed.target),
       json,
     };

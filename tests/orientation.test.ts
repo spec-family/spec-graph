@@ -203,7 +203,7 @@ describe('orientation through the command line', () => {
       let out = '';
       const code = await main({ argv: ['check', '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
       expect(code).toBe(EXIT_FAILED);
-      expect(JSON.parse(out).diagnostics.map((d: { rule: string; target: string }) => [d.rule, d.target])).toEqual([['missing-path', 'src/payments/fees.ts']]);
+      expect(JSON.parse(out).findings.map((d: { rule: string; target: string }) => [d.rule, d.target])).toEqual([['missing-path', 'src/payments/fees.ts']]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -230,10 +230,10 @@ describe('orientation through the command line', () => {
       let out = '';
       const code = await main({ argv: ['check', '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (t) => (out += t), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
       expect(code).toBe(EXIT_FAILED);
-      const report = JSON.parse(out) as { files: string[]; problems: unknown[]; diagnostics: { rule: string; file: string }[] };
+      const report = JSON.parse(out) as { files: string[]; problems: unknown[]; findings: { rule: string; file: string }[] };
       expect(report.files).toEqual(['.cursor/rules/app.mdc', '.github/copilot-instructions.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md']);
       expect(report.problems).toEqual([]);
-      expect(report.diagnostics.map((d) => `${d.rule} ${d.file}`)).toEqual([
+      expect(report.findings.map((d) => `${d.rule} ${d.file}`)).toEqual([
         'missing-path .cursor/rules/app.mdc',
         'missing-path .github/copilot-instructions.md',
         'missing-path AGENTS.md',

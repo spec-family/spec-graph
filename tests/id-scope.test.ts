@@ -49,6 +49,13 @@ describe('"idScope": "directory"', () => {
     }
   });
 
+  it('reaches a document by an id with a slash, written as a path, under the default too (amended 2026-12-06)', () => {
+    const files = { 'README.md': page(null, 'Readme', 'See [setup](guides/setup).'), 'docs/x.md': page('guides/setup', 'Setup') };
+    const result = analysed(files);
+    expect(result.graph.edges.map((edge) => `${edge.from}->${edge.to}`)).toEqual(['README->guides/setup']);
+    expect(result.diagnostics).toEqual([]);
+  });
+
   it('leaves a family\'s number, a directive\'s id, a template\'s path and a file at the root as they were', () => {
     const files = {
       'docs/adr/0007-seven.md': page(null, '7. Seven'),

@@ -376,7 +376,12 @@ describe('reading an export', () => {
     expect(refused('[1,2]')).toContain('is not a graph export');
     expect(refused('{"version":1,"edges":[]}')).toContain('is not a graph export');
     expect(refused('{"version":1,"nodes":[]}')).toContain('is not a graph export');
-    expect(refused('{"version":2,"nodes":[],"edges":[]}')).toBe('in.json is export version 2, and this reads version 1');
+    expect(refused('{"version":2,"nodes":[],"edges":[]}')).toBe('in.json is export version 2, and this reads schemaVersion 2 and the version 1 before it');
+    expect(refused('{"schemaVersion":3,"nodes":[],"edges":[]}')).toBe('in.json is export version 3, and this reads schemaVersion 2 and the version 1 before it');
+    expect(refused('{"schemaVersion":1,"nodes":[],"edges":[]}')).toBe('in.json is export version 1, and this reads schemaVersion 2 and the version 1 before it');
+    // The envelope's version, and the one before it, are read.
+    expect(parseGraphExport('{"schemaVersion":2,"nodes":[],"edges":[]}', 'in.json').documents).toEqual([]);
+    expect(parseGraphExport('{"version":1,"nodes":[],"edges":[]}', 'in.json').documents).toEqual([]);
     expect(refused('{"version":1,"nodes":[{"kind":"document"}],"edges":[]}')).toBe('in.json: node 0 has no id');
     expect(refused('{"version":1,"nodes":[null],"edges":[]}')).toBe('in.json: node 0 has no id');
     expect(refused('{"version":1,"nodes":[{"id":"x","kind":"folder"}],"edges":[]}')).toBe('in.json: node x is neither a document nor an item');
@@ -624,7 +629,10 @@ describe('reports', () => {
     const files = { 'docs/adr/0001-a.md': cache('- [ ] Eviction policy?') };
     const diff = diffExports(exported(files), exported({ 'docs/adr/0001-a.md': cache('- [x] Eviction policy?') }, { name: 'spec-graph', version: '2.0.0' }));
     const json = JSON.parse(formatDiffJson(diff)) as Record<string, unknown>;
-    expect(json).toMatchObject({ version: 1, verdict: '1 obligation changed.', obligations: { transitions: [{ openness: ['open', 'closed'] }] } });
+    expect(json).toMatchObject({ tool: 'spec-graph', schemaVersion: 2, command: 'diff', verdict: '1 obligation changed.', obligations: { transitions: [{ openness: ['open', 'closed'] }] } });
+    expect(json).not.toHaveProperty('version');
+    expect(json).not.toHaveProperty('toolVersion');
+    expect(JSON.parse(formatDiffJson(diff, '2.1.0'))).toMatchObject({ toolVersion: '2.1.0' });
     expect(json['warning']).toContain('spec-graph 2.0.0');
   });
 });
@@ -632,7 +640,14 @@ describe('reports', () => {
 describe('the export a diff reads', () => {
   it('names its generator only when told it', () => {
     const graph = () => analyseSources([{ path: 'a.md', text: lines('# ADR-0001: A') }]).graph;
-    expect(JSON.parse(formatGraph(graph(), 'json', { generator: GENERATOR }))).toMatchObject({ version: 1, generator: GENERATOR });
+    expect(JSON.parse(formatGraph(graph(), 'json', { generator: GENERATOR }))).toMatchObject({
+      tool: 'spec-graph',
+      toolVersion: GENERATOR.version,
+      schemaVersion: 2,
+      command: 'graph',
+      generator: GENERATOR,
+    });
+    expect(JSON.parse(formatGraph(graph(), 'json'))).not.toHaveProperty('toolVersion');
     expect(JSON.parse(formatGraph(graph(), 'json'))).not.toHaveProperty('generator');
   });
 

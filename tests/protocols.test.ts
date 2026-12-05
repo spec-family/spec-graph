@@ -248,7 +248,7 @@ describe('a figure marked @spec-figure', () => {
       let out = '';
       const code = await main({ argv: ['check', '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
       expect(code).toBe(EXIT_FAILED);
-      expect(JSON.parse(out).diagnostics.map((d: { rule: string }) => d.rule)).toEqual(['unrecorded-figure']);
+      expect(JSON.parse(out).findings.map((d: { rule: string }) => d.rule)).toEqual(['unrecorded-figure']);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

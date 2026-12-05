@@ -90,6 +90,26 @@ fixed.**
   `"untargeted"` is set. A `--release` run carries `release` at the top,
   as given without the `v`. Every field is new; none changes.
 
+*Amended 2026-12-05.* **What a release waits on is decided by the release
+run alone.** A review of the gate found two ways a release passed with its
+intended version unread: a typo in a target is a warning, which a release
+step that fails on errors lets through, and a warning a plain `check`
+recorded in a baseline was forgiven in the release run too.
+
+- **Under `check --release`, `malformed-release-target` is an error**,
+  whatever `strict` or the configuration's `severities` say, and it blocks
+  every release, whatever the row's status: the release a malformed target
+  names cannot be read, so no release can be known to come before it. A
+  `--rule malformed-release-target=...` typed for that run still sets it, as
+  a `--rule` sets any rule. An ordinary `check` keeps it a warning.
+- **A release run holds no baseline over `unmet-release-target` or
+  `malformed-release-target`.** Both are reported whatever a `--baseline` or
+  the configuration's `"baseline"` accepts. The entry a finding matches is
+  still spent, so `--ratchet` does not call it stale: the defect is there,
+  only not forgiven. Every other rule reads the baseline as before.
+- **Position**: a target counts anywhere in the status cell, after a link or
+  other text as well as straight after the status word.
+
 ### Rejected
 
 - **A pattern in the configuration**, so that each project writes its own
@@ -104,7 +124,7 @@ fixed.**
 
 ## Consequences
 
-A repository with no target sees no change; a malformed one is a warning. A
-project gates a release with one step, `spec-graph check --release "$TAG"`,
-and an ordinary run lists what each release still waits on. The exit codes of
+A repository with no target sees no change; a malformed one is a warning,
+and an error only in a release run. A project gates a release with one
+step, `spec-graph check --release "$TAG"`, and an ordinary run lists what each release still waits on. The exit codes of
 an ordinary `check` do not change.

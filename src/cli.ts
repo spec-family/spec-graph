@@ -33,7 +33,7 @@ import {
 } from './diff.js';
 import { createGlobMatcher, isGlob, rebasePattern, underRoot, walkFiles } from './glob.js';
 import { isFamilyName } from './identity.js';
-import { formatVersion, parseRelease, type Version } from './registers.js';
+import { formatVersion, parseRelease, RELEASE_RULES, RELEASE_SEVERITIES, type Version } from './registers.js';
 import { analyse, DEFAULT_PATTERNS, orientationDocumentsAt, unreadFamilyDirectories, withDiagnostics, type AnalyseOptions, type AnalysisResult } from './runner.js';
 import {
   formatGithub,
@@ -1245,7 +1245,10 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     return EXIT_ERROR;
   }
   const patterns = typed.patterns.length > 0 ? typed.patterns : (file.patterns ?? DEFAULT_PATTERNS);
-  const severityOverrides = { ...(file.severities ?? {}), ...options.severities };
+  // A release run sets its own between the configuration and the command line:
+  // strict and the file cannot leave a malformed target a warning there, and a
+  // `--rule` typed for the run can (ADR-0032, amended 2026-12-05).
+  const severityOverrides = { ...(file.severities ?? {}), ...(options.release === null ? {} : RELEASE_SEVERITIES), ...options.severities };
   const { severities, escalated } = resolveStrict(
     severityOverrides,
     options.strict || (file.strict ?? false),
@@ -1511,7 +1514,13 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
           err(`spec-graph: baseline ${source} is not there, so nothing is accepted\n`);
         }
         for (const problem of held.problems) err(`spec-graph: ${problem}\n`);
-        const outcome = applyBaseline(result.graph, result.diagnostics, held.baseline);
+        const outcome = applyBaseline(
+          result.graph,
+          result.diagnostics,
+          held.baseline,
+          // What a release waits on is never forgiven by a baseline (ADR-0032).
+          options.release === null ? undefined : (diagnostic) => RELEASE_RULES.has(diagnostic.rule),
+        );
         reported = withDiagnostics(result, outcome.kept);
         note = {
           source,

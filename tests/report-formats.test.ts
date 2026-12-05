@@ -579,22 +579,26 @@ describe('SARIF', () => {
     ]);
   });
 
-  it('sends a reader of a built-in rule to the decision behind it, as rules --explain does', async () => {
+  it('sends a reader of a built-in rule to the decision behind it at the tag of the release that ran, as rules --explain does', async () => {
     const { RULE_DECISIONS } = await import('../src/rules.js');
     const report = result(MIXED);
-    const raw = JSON.parse(formatSarif(report, report.graph)) as {
+    const raw = JSON.parse(formatSarif(report, report.graph, { version: '1.4.2' })) as {
       runs: { tool: { driver: { rules: { id: keyof typeof RULE_DECISIONS; helpUri: string; help: { text: string; markdown: string } }[] } } }[];
     };
     const rules = raw.runs[0]!.tool.driver.rules;
     expect(rules.length).toBeGreaterThan(2);
     for (const rule of rules) {
-      const uri = `https://github.com/spec-family/spec-graph/blob/main/${RULE_DECISIONS[rule.id]}`;
+      const uri = `https://github.com/spec-family/spec-graph/blob/v1.4.2/${RULE_DECISIONS[rule.id]}`;
+      expect(rule.helpUri).toContain('/blob/v1.4.2/docs/adr/');
       expect([rule.helpUri, rule.help.text, rule.help.markdown]).toEqual([
         uri,
         `${RULE_DESCRIPTIONS[rule.id]}. The decision behind the rule: ${uri}`,
         `${RULE_DESCRIPTIONS[rule.id]}. [The decision behind the rule](${uri}).`,
       ]);
     }
+    // With no version there is no tag, and main is no release.
+    const bare = JSON.parse(formatSarif(report, report.graph)) as { runs: { tool: { driver: { rules: Record<string, unknown>[] } } }[] };
+    expect(bare.runs[0]!.tool.driver.rules.map((rule) => ['helpUri' in rule, 'help' in rule])).toEqual(rules.map(() => [false, false]));
   });
 
   it('needs no options, and then marks nothing as raised by --strict', () => {

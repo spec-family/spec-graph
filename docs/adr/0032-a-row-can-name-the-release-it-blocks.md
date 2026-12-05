@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
 ---
 
@@ -41,7 +41,7 @@ fixed.**
   parenthesis: `decided (before v0.6.0)`, `done: [refunds](spec/refunds.md)
   (Before  V1.2.0 )`. Its version is `v` and three numbers, each `0` or a
   number with no leading zero, as semver writes them, and nothing after.
-  The status is still the word the cell opens with, so every rule of
+  A malformed target is no target. The status is still the word the cell opens with, so every rule of
   ADR-0027 reads the row as it did.
 - **`malformed-release-target`**, a warning: a parenthesis that opens with
   `before` and is not a target, `(before 0.7)`, `(before v0.7)`,
@@ -69,8 +69,10 @@ fixed.**
 - **`"registers": { "untargeted": "major" }`**: an open row with no target
   blocks the next major release, a version `X.0.0` with `X` at least 1. Under
   `--release 1.0.0` each one is `unmet-release-target`; under `--release 0.6.0`
-  or `1.1.0` none is. `"major"` is the only value; any other is a problem in
-  the configuration. Without the key an untargeted row blocks nothing.
+  or `1.1.0` none is. A 0.x release is never a major one, so an untargeted
+  row never blocks it, whatever its minor. `"major"` is the only value; any
+  other is a problem in the configuration. Without the key an untargeted row
+  blocks nothing.
 - **An ordinary `check` says what each release still waits on**, one info line
   per register and target, in version order, with the open rows' keys, and
   one for the untargeted rows where `untargeted` is set. It never fails:
@@ -83,8 +85,10 @@ fixed.**
 - **JSON** adds, under each of `registers`: `target` on an open row that has
   one, as `"0.6.0"`; and `targets`, each version with open rows as
   `{ "version": "0.6.0", "open": ["refund-limit"] }`, in version order,
-  present on every configured register, empty where nothing is targeted. A
-  `--release` run carries `release` at the top, as given without the `v`.
+  present on every configured register, empty where nothing is targeted;
+  and `untargeted`, the keys of the open rows with no target, where
+  `"untargeted"` is set. A `--release` run carries `release` at the top,
+  as given without the `v`. Every field is new; none changes.
 
 ### Rejected
 

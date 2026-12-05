@@ -32,6 +32,7 @@ spec-graph diff <before> <after>     Compare two JSON graph exports.
 --strict                Raise every warning to an error
 --max <n>               Show at most n findings
 --max-warnings <n>      Fail when warnings exceed n
+--release <x.y.z>       Fail on open register rows targeted at or before x.y.z
 --color / --no-color    Force colour on or off; one of the two, not both
 --ascii / --no-ascii    ASCII glyphs or Unicode ones; SPEC_GRAPH_ASCII=1 asks for ASCII
 --verbose               Include parse problems
@@ -109,7 +110,7 @@ variable in `--family "$FAMILIES"` is the usual way to write one:
   of the run and opens no baseline, so the one to read would go unread. A
   `"baseline"` in the configuration is no option, and is recorded over as
   before. So are the options a recording does not read: `--ratchet`,
-  `--strict`, `--max`, `--max-warnings`, `--color`, `--no-ascii`, and
+  `--strict`, `--max`, `--max-warnings`, `--release`, `--color`, `--no-ascii`, and
   `--format sarif`, `github` or `gitlab`
   ([Adopting this on a repository that predates it](baseline.md));
 - a `--history` pattern whose files an ignore leaves out, so that no journal
@@ -151,7 +152,7 @@ into the file.
 | `--format` | `check`, `query`, `diff` |
 | `--graph-format`, `--documents-only` | `graph` |
 | `--explain` | `rules` |
-| `--ignore-ref`, `--family`, `--ignore-family`, `--baseline`, `--record-baseline`, `--ratchet`, `--rule`, `--strict`, `--max`, `--max-warnings`, `--color`, `--no-ascii` | `check` |
+| `--ignore-ref`, `--family`, `--ignore-family`, `--baseline`, `--record-baseline`, `--ratchet`, `--rule`, `--strict`, `--max`, `--max-warnings`, `--release`, `--color`, `--no-ascii` | `check` |
 | `--no-config`, `--no-color`, `--ascii`, `--help`, `--version` | every command |
 
 `--no-config`, `--no-color` and `--ascii` are taken by every command because

@@ -1313,10 +1313,11 @@ function statusAcross(table: ScannedDocument['tables'][number]): TableCell | und
 /**
  * The status label spec-guard reads: `Status:`, `**Status**:` or
  * `**Status:**`, in any case, opening a line indented at most three spaces,
- * and the value after it. spec-guard's `parser.ts` holds the same
+ * or opening a bullet list item there, `* Status: accepted` as MADR 2
+ * writes it, and the value after it. spec-guard's `parser.ts` holds the same
  * expression, so the two tools find one line to be the label.
  */
-const STATUS_LABEL = /^[ \t]{0,3}(?:(\*\*|__)status(?:\1[ \t]*:|[ \t]*:\1)|status[ \t]*:)(.*)/i;
+const STATUS_LABEL = /^[ \t]{0,3}(?:[-*+][ \t]+)?(?:(\*\*|__)status(?:\1[ \t]*:|[ \t]*:\1)|status[ \t]*:)(.*)/i;
 
 /**
  * A `Status: Draft` line in the document's preamble, read where and as

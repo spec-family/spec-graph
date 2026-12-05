@@ -30,6 +30,17 @@ records.
   (ADR-0032). Upgrading: nothing to do; a status cell that already holds
   `(before ...)` in another spelling is now a warning.
 
+### Changed
+
+- **A status label may open a bullet list item, as MADR 2 writes it.**
+  `* Status: accepted` and `- Status: superseded by [ADR-0005](0005-x.md)`
+  in a document's preamble were read as no status; they are now its status,
+  as `Status: accepted` on its own line is. A MADR 2 decision can now be
+  retired, superseded and held to it, so a run may report what it did not.
+  spec-guard reads the same line (ADR-0002, amended 2026-12-05).
+  Upgrading: nothing to do; a document whose list-form status was wrong now
+  says so.
+
 ## 0.26.0
 
 Every report says what a run read nothing in: the files it left out for a

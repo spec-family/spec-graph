@@ -18,7 +18,7 @@ import type { SpecGraph } from './graph.js';
 import type { ProjectRule } from './project-rules.js';
 import { MAX_FILE_SIZE } from './glob.js';
 import { formatRef } from './source.js';
-import { DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_DESCRIPTIONS, RULE_IDS } from './rules.js';
+import { decisionUrl, DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_DESCRIPTIONS, RULE_IDS } from './rules.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
 import type { AnalysisResult } from './runner.js';
 import type {
@@ -646,7 +646,7 @@ export function formatSarif(
               rules: fired.map(([id, description, level]) => ({
                 id,
                 shortDescription: { text: description },
-                ...ruleHelp(id, description),
+                ...ruleHelp(id, description, options.version),
                 defaultConfiguration: { level: sarifLevel(level) },
               })),
             },
@@ -836,10 +836,14 @@ export function formatGithub(
  * too. Code scanning shows `help` on the alert and links `helpUri`; without
  * them the alert carried a one-line description and nowhere to go. A project
  * rule's reasoning is the repository's own, and has neither.
+ *
+ * The link is the release tag's, as the rule table's is: `main` shows a rule
+ * newer than the one that ran, and an ADR main no longer holds. A run that
+ * names no version has no tag to point at, and links nothing.
  */
-function ruleHelp(id: AnyRuleId, description: string): { helpUri?: string; help?: { text: string; markdown: string } } {
-  if (!RULE_IDS.includes(id as RuleId)) return {};
-  const uri = `https://github.com/spec-family/spec-graph/blob/main/${RULE_DECISIONS[id as RuleId]}`;
+function ruleHelp(id: AnyRuleId, description: string, version: string | undefined): { helpUri?: string; help?: { text: string; markdown: string } } {
+  if (version === undefined || !RULE_IDS.includes(id as RuleId)) return {};
+  const uri = decisionUrl(RULE_DECISIONS[id as RuleId], version);
   return {
     helpUri: uri,
     help: { text: `${description}. The decision behind the rule: ${uri}`, markdown: `${description}. [The decision behind the rule](${uri}).` },

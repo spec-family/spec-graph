@@ -1,95 +1,77 @@
 name: Mutation
 
-# Mutation testing runs on every push to `main` and every pull request rather
-# than on a schedule. A mutation score is only useful if it is current, and the
-# whole point of measuring it here is that spec-graph is built out of
-# heuristics: a vocabulary table or a boundary condition can be weakened by an
-# ordinary-looking refactor without a single test going red.
+# Every mutant, weekly and before each release, set beside the record of the
+# undetected mutants known when it was written (mutation-baseline.json).
+# spec-core's ADR-0010 is the family's gate; ADR-0007 and ADR-0019, amended
+# 2026-12-06, say what it replaced here.
 #
-# There is no paths filter. A dependency bump can move the score as easily as a
-# source edit can, and filtering on src/** would miss it.
+# A pull request's own gate is the `mutation` job in ci.yml: the mutants of
+# the lines it changes. This run is for what that gate cannot see: a change
+# that leaves code it did not touch undetected, a test weakened, a guard made
+# unreachable, a dependency bump, a runner's image or its Node moved. A mutant
+# undetected and not in the record fails it. The red scheduled run is the
+# alarm, and it blocks no pull request; the report's `baseline.next.json` is
+# the record the run makes, for a pull request that kills, explains or
+# records each new one. A mutant gone from the record is listed, and the next
+# record drops it.
 #
-# Two tiers. A push to `main`, a tag, the weekly schedule and a manual dispatch
-# run the full sweep, which re-derives every verdict from the code. A pull
-# request runs incrementally, from the incremental file the last full sweep on
-# `main` published with the same Stryker and vitest, and only a full sweep
-# publishes one: an incremental run's file is derived from a cache rather than
-# from the code, and feeding it back is how ADR-0007 came to record an
-# incremental lineage drifting from every rebuild for a week at a time.
-#
-# Both tiers run in shards. The sweep took 166 to 171 minutes on one runner, on
-# identical source, three times. Each shard mutates its own files
-# (scripts/mutation-shards.mjs) with every test, a mutant's quickest test files
-# first (vitest.mutation.config.ts), and a final job merges the reports,
-# refuses anything that is not exactly one sweep, and applies the gate to the
-# merged score. ADR-0019 has the measurements.
+# The release calls this before it packs, so a version is staged only from a
+# commit with no undetected mutant the record does not hold. No push runs it,
+# to main or of a tag: main's pushes run no mutant at all.
 on:
-  # A push to a branch with an open pull request would otherwise run twice, once
-  # per event. Filtering the push the way ci.yml does leaves one run.
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
+  # Monday 04:00 UTC, an hour after spec-brief's and an hour before
+  # spec-guard's, so that two full runs never share the organization's
+  # concurrent jobs (spec-core's ADR-0010). GitHub starts a scheduled run
+  # late at times: the 2026-09-14 run was created at 08:31.
   schedule:
-    # Monday, 03:00 UTC - nominally. GitHub created the 2026-09-14 run at 08:31.
-    # A sweep that must be finished by a particular time needs a dispatch.
-    - cron: '0 3 * * 1'
+    - cron: '0 4 * * 1'
   workflow_dispatch:
+  workflow_call:
 
-# A newer push supersedes an older push's run, so those cancel. Nothing a push
-# does supersedes a schedule or a dispatch, so the event is part of the key:
-# without it a push to `main` cancelled a scheduled sweep on the same ref, and a
-# run log from 2026-09-07 shows GitHub doing exactly that.
+# The event keeps the schedule's run and a dispatch apart, and the workflow's
+# name, which for a called workflow is its caller's, keeps a release's run
+# apart from both.
 concurrency:
-  group: mutation-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  group: mutation-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
-# Nothing here writes to the repository. The artifact and cache steps below
-# authenticate to their own services, not with this token.
+# Nothing here writes to the repository. Stated rather than inherited, because
+# the default is whatever the repository setting happens to be.
 permissions:
   contents: read
 
-# Decided once, for both jobs. Writing the condition twice and negating it by
-# hand is how this file once promised a full run on manual dispatch while its
-# steps gave an incremental one.
-env:
-  FULL: ${{ github.event_name != 'pull_request' }}
-
 jobs:
-  shard:
-    name: stryker (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
-    # The image the hosted sweeps in ADR-0007 and ADR-0019 were measured on.
-    # Another image is another measurement: spec-core's ADR-0008 says what
-    # moving takes.
+  # spec-core's workflow, at the commit the vendored scripts came from, which
+  # tests/mutation-gate.test.ts holds together.
+  full:
+    uses: spec-family/spec-core/.github/workflows/mutation.yml@0cae58c08a0fb2809b4ccfe0441227a05cf54adb # scripts/vendor/spec-core/VENDOR.json
+    with:
+      scope: full
+      baseline: mutation-baseline.json
+      gate-baseline: true
+
+  # Stryker makes no mutant of what stands under a TypeScript `as`, and no
+  # report says so. The merged report of every mutant is read for such places
+  # (scripts/mutation-unmeasured.mjs), and more than LEFT records fails the
+  # job (ADR-0007, 2026-10-12). `npm test` reads the sources for the same;
+  # this reads what the run itself was handed. Where the run found a new
+  # undetected mutant too, the report is what it read.
+  unmeasured:
+    needs: full
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    # Headroom for a bad runner, not a budget. The shards took 9 to 15 minutes
-    # in the sweep of the table (run 38114717761; ADR-0019, amended
-    # 2026-10-11), and the same shard has taken 12 and 17 on runners whose
-    # initial run of the suite took 15 and 20 seconds. A shard that keeps
-    # passing 20 means the table in scripts/mutation-shards.mjs needs
-    # re-measuring, or that the suite has grown, which every static mutant
-    # that survives runs whole: not this number raising.
-    timeout-minutes: 60
-
-    strategy:
-      # One broken shard should not hide what the others found. The merge
-      # refuses to score a sweep with a shard missing either way.
-      fail-fast: false
-      matrix:
-        # One entry per shard in scripts/mutation-shards.mjs; a test checks.
-        shard: [1, 2, 3, 4]
-
-    env:
-      MUTATION_SHARD: ${{ matrix.shard }}
-
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # The Node spec-core's workflow made the report with, where the old
+      # sweep ran 22. The count reads each source with the parser Stryker
+      # brings, which reads alike on every Node package.json admits.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
 
       # No dependency's install script runs: the tree needs none, npm 12 runs
@@ -97,133 +79,10 @@ jobs:
       # 11 run none either (tests/npm.test.ts).
       - run: npm ci --ignore-scripts
 
-      # The versions of Stryker and vitest that npm ci installed. An incremental
-      # file matches its tests to this run's by what those versions make of a
-      # test, so it is restored only by the toolchain that wrote it
-      # (scripts/mutation-shards.mjs, toolchainKey; ADR-0007, 2026-11-08). It
-      # runs in a full sweep too, which publishes under it.
-      - name: Name the toolchain
-        id: toolchain
-        run: echo "key=$(node scripts/mutation-shards.mjs toolchain)" >> "$GITHUB_OUTPUT"
-
-      # A pull request starts from whatever `main` last published with its
-      # toolchain, by prefix. A run can restore only caches from its own ref or
-      # the default branch, so a file published anywhere but `main` would be one
-      # nothing could read. A miss is not a failure: it costs the whole sweep,
-      # and the result is the same, so a pull request that moves Stryker or
-      # vitest sweeps every mutant. A full sweep restores nothing at all, so no
-      # verdict can be carried into it.
-      - name: Restore the incremental file
-        if: env.FULL != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: reports/stryker-incremental.json
-          key: stryker-sweep-${{ steps.toolchain.outputs.key }}-${{ github.run_id }}
-          restore-keys: |
-            stryker-sweep-${{ steps.toolchain.outputs.key }}-
-
-      # The file holds the whole sweep, and Stryker reports the verdicts it holds
-      # for files a run does not mutate as though the run had produced them. So
-      # each shard keeps only its own files, and every test.
-      - name: Keep this shard's part of the incremental file
-        if: env.FULL != 'true'
-        run: node scripts/mutation-shards.mjs cache "$MUTATION_SHARD"
-
-      # The config's concurrency of 8 is tuned for a developer machine. Hosted
-      # runners have 4 vCPUs and each Stryker worker drives a vitest process of
-      # its own, so oversubscribing here makes the run slower, not faster.
-      #
-      # `--no-install`: the sweep runs the Stryker that `npm ci` installed, and
-      # a job that lost that step stops here, where npx alone would fetch
-      # whatever the registry has under the name. `.npmrc` says the same for
-      # every command (tests/npm.test.ts).
-      - name: Mutation test
-        run: |
-          started=$SECONDS
-          if [ "$FULL" = "true" ]; then
-            npx --no-install stryker run stryker.shard.config.mjs --concurrency 4
-          else
-            npx --no-install stryker run stryker.shard.config.mjs --concurrency 4 --incremental
-          fi
-          echo "{\"seconds\": $((SECONDS - started))}" > "reports/mutation/shard-$MUTATION_SHARD.timing.json"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-shard-${{ matrix.shard }}
-          path: reports/mutation/shard-${{ matrix.shard }}*.json
-          if-no-files-found: error
-          retention-days: 14
-
-  score:
-    name: mutation score
-    needs: shard
-    # Runs when a shard failed too, so the failure is reported as an incomplete
-    # sweep rather than as a skipped check.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-          cache: npm
-
-      # The merge scores with Stryker's own metrics library.
-      - run: npm ci --ignore-scripts
-
-      # The key the shards restored by, from the same lockfile.
-      - name: Name the toolchain
-        id: toolchain
-        run: echo "key=$(node scripts/mutation-shards.mjs toolchain)" >> "$GITHUB_OUTPUT"
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: mutation-shard-*
-          path: reports/shards
-
-      - name: Merge the shards and apply the gate
-        run: node scripts/mutation-shards.mjs merge reports/shards
-
-      # Keyed on the run, not the commit: a tag and the push it came with share a
-      # commit, and ADR-0007 records a cache keyed that way discarding the very
-      # rebuild meant to correct it. Only `main` publishes, because a tag's or a
-      # dispatch's entry on another ref is one no pull request can restore.
-      - name: Publish the incremental file
-        if: env.FULL == 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: reports/stryker-incremental.json
-          key: stryker-sweep-${{ steps.toolchain.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # Stryker makes no mutant of anything under a TypeScript `as`, so the
-      # score above says nothing of what stands there. This counts those
-      # places in the report the merge wrote, each source as the sweep read
-      # it, and fails on more than the script records as left (ADR-0007,
-      # 2026-10-12). After the publish: the verdicts the sweep did reach are
-      # true either way, and a pull request has to be able to start from them.
-      - name: Count what the sweep could not see
-        run: node scripts/mutation-unmeasured.mjs reports/mutation/mutation.json
-
-      - name: Say which tier ran
-        if: always()
-        run: |
-          if [ "$FULL" = "true" ]; then
-            echo "Full sweep: every mutant was tested from the code. This score governs." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Incremental: mutants whose source and covering tests were unchanged kept the last full sweep's verdict." >> "$GITHUB_STEP_SUMMARY"
-            echo "It is a signal, not the figure. The full sweep on main is." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
           name: mutation-report
-          path: |
-            reports/mutation/index.html
-            reports/mutation/mutation.json
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/report
+
+      - name: Count what stood under an as, which no mutant is made of
+        run: node scripts/mutation-unmeasured.mjs "$RUNNER_TEMP/report/merged.json"

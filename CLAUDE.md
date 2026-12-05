@@ -29,8 +29,8 @@ These are not preferences. Breaking one is a decision that needs an ADR.
 - **Vitest 5** for tests, **Stryker** for mutation testing. Vitest is on 5
   since 2026-11-09, once Stryker 10.1's runner read its test names, spec-core
   had taken it by its ADR-0008, and the full sweep of the change read as
-  main's. Vitest 5's cache keeps a failure from a narrowed run, so the sweep's
-  order keeps its own record of the file that failed last
+  main's. Vitest 5's cache keeps a failure from a narrowed run, so the mutation
+  run's order keeps its own record of the file that failed last
   (`vitest.mutation.config.ts`). ADR-0007 (2026-11-09) has both and what the
   sweep measured.
 - **LF line endings, no control characters.** Enforced by `tests/docs.test.ts`;
@@ -60,26 +60,27 @@ npm run selfcheck       # spec-graph validates its own ADRs
 run of the binary against a fixture, checks the last build: build first, or a
 fix reads as if it had failed.
 
-**Mutation testing runs only in GitHub Actions**, in `mutation.yml`: an
-incremental sweep on every pull request, the full sweep on main, both in four
-shards and gated on their merged report, never on a shard (ADR-0019). Do not
-run Stryker locally. For new or changed code, replay its likely mutants by
-hand: write the mutation into the source, run the test files that cover it,
-watch one fail, restore the source.
+**Mutation testing runs only in GitHub Actions**, through the family's gate
+(spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+ADR-0007, amended 2026-12-06). A pull request runs the mutants of the lines it
+changes (the `mutation` job in `ci.yml`, which `all green` requires) and fails
+on one that no test detects and no comment explains, and on a Timeout of
+Stryker's clock. Every mutant runs weekly and before each release
+(`mutation.yml`) against `mutation-baseline.json`, and fails on one the record
+does not hold. Do not run Stryker locally. For new or changed code, replay its
+likely mutants by hand: write the mutation into the source, run the test files
+that cover it, watch one fail, restore the source. An equivalent mutant gets
+`` // mutation-equivalent next-line <Mutator> `<original>` -> `<replacement>`: <reason> ``
+right above its line, one comment a mutant; `CONTRIBUTING.md` (Testing) has
+the rest.
 
-Two thresholds are regression guards, set below the last measurement. They move
-**up** when the measurement moves further than the noise, and **never** down to
-accommodate a regression. If a change lowers either, the fix is the change, not
-the threshold.
-
-- **Mutation score >= 93** (`break` in `stryker.config.mjs`). The full sweep
-  on the hosted runner governs, since that is where the build fails: 97.37%
-  over 12,202 mutants on ce4a666 (run 43471061378). An incremental run is a
-  fast signal and not a verdict, in **either** direction. The figure's
-  history, and the noise in it, are in `CONTRIBUTING.md` (Testing) and ADR-0007.
-- **Coverage floors** in `vitest.config.ts`. Branches sits lowest on purpose;
-  the remainder is defensive fallbacks and platform paths of which only one can
-  run per machine.
+The score is reported, never a gate: there is no `break`. The coverage floors
+in `vitest.config.ts` are regression guards, set below the last measurement.
+They move **up** when the measurement moves further than the noise, and
+**never** down to accommodate a regression. If a change lowers one, the fix is
+the change, not the floor. Branches sits lowest on purpose; the remainder is
+defensive fallbacks and platform paths of which only one can run per machine.
 
 **The time is the work.** A static mutant runs the whole suite, so a slow test
 costs its duration once for each of them. There are 1,417, most of them
@@ -89,10 +90,12 @@ too - analyse inside the test (ADR-0007). Check the headroom before adding one.
 A mutant a test catches only by being slow is a reason to strengthen tests,
 never to move the floor.
 
-**Read a per-file mutation drop as a question, not an answer.** Timeouts count
-as detections and are timing-sensitive, and `perTest` coverage mis-attributes
-async filesystem tests - `runner.ts` has reported ten points below its real
-figure for both reasons. Confirm a drop by mutating the line by hand. See
+**Read a per-file mutation drop as a question, not an answer.** The old sweeps
+counted every Timeout a detection, which is timing-sensitive, and `perTest`
+coverage mis-attributes async filesystem tests - `runner.ts` has reported ten
+points below its real figure for both reasons. The gate counts a Timeout only
+where Stryker's hit counter ended a mutant that looped, and fails one of the
+clock. Confirm a drop by mutating the line by hand. See
 `docs/adr/0007-mutation-testing.md`.
 
 Run a tool through `npm run <script>` or `npx --no-install <tool>`, as above,
@@ -105,7 +108,7 @@ Names).
 
 Every job names the image it runs on, never a `-latest` label, which GitHub
 moves: the suite's matrix runs Ubuntu 24.04 and 26.04, and coverage, the
-sweep and the release stay on `ubuntu-24.04`, where their numbers were
+mutation runs and the release stay on `ubuntu-24.04`, where their numbers were
 measured. `tests/runner-images.test.ts` fails a label that names no image
 and a gate that leaves its own, and spec-core's
 [ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md)
@@ -149,17 +152,17 @@ no test and leave a comment saying why. Padding the mutation score with
 assertions that restate the implementation is worse than a lower number.
 
 Read the survivor list, not just the score. It is the more useful output:
-the `mutation-report` artifact of a sweep.
+`survivors.txt` in the `mutation-report` artifact of a mutation run.
 
 **Nothing a mutant could change stands under an `as`.** Stryker passes over the
 whole of a cast, so no test is held to what is written there. Hoist the value
 and cast the name, write `!` for an index read, `satisfies` for a tuple or a
-table. `tests/mutation-unmeasured.test.ts` and the sweep's score job fail on
-a site left under one (`scripts/mutation-unmeasured.mjs`; ADR-0007,
-2026-10-12).
+table. `tests/mutation-unmeasured.test.ts` and the full run's `unmeasured`
+job fail on a site left under one (`scripts/mutation-unmeasured.mjs`;
+ADR-0007, 2026-10-12).
 
-**A file is left out of the sweep for declaring no value, and for nothing
-else.** `src/types.ts` was left out as holding types alone while it declared
+**A file is left out of the mutation runs for declaring no value, and for
+nothing else.** `src/types.ts` was left out as holding types alone while it declared
 six values, 65 mutants no sweep had made. Only `src/index.ts`, which
 re-exports, and the copy of spec-core are left out, and
 `tests/mutation-unmeasured.test.ts` fails a file left out that declares a
@@ -167,8 +170,8 @@ value (ADR-0007, 2026-10-14).
 
 **A module that does not load fails no test.** A table a mutant breaks while
 its module loads takes every test file that imports the module at its top
-with it, and a sweep counts failed tests, not files that did not load: the
-mutant reads as survived. `tests/loading.test.ts` imports each module inside
+with it, and a mutation run counts failed tests, not files that did not load:
+the mutant reads as survived. `tests/loading.test.ts` imports each module inside
 a test, where the failure is that test's, and a new module goes on its list
 (ADR-0007, 2026-10-12).
 

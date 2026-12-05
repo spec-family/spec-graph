@@ -48,7 +48,7 @@ describe('the source tree', () => {
     ...walk('bin'),
     ...walk('scripts'),
     'stryker.config.mjs',
-    'stryker.shard.config.mjs',
+    'mutation-baseline.json',
     'README.md',
     ...walk('docs/reference'),
     'CONTRIBUTING.md',

@@ -19,8 +19,8 @@
  * sweeps of 0.14.1's source had 23 such places under 19 casts and not one
  * mutant inside them, and each was rewritten (ADR-0007, 2026-10-12). `LEFT`
  * is how many the tree is known to keep, and a count above it fails: the
- * sweep's score job runs this on the merged report, and
- * `tests/mutation-unmeasured.test.ts` on the tree.
+ * weekly and release run's `unmeasured` job runs this on the report the
+ * shards merged into, and `tests/mutation-unmeasured.test.ts` on the tree.
  *
  * A file `mutate` leaves out is the other way to go unread. `src/types.ts`
  * was left out as holding types alone while it declared six values, 65
@@ -28,11 +28,12 @@
  * source declares that a program runs, and the test holds every file left
  * out to declaring none.
  *
- *   node scripts/mutation-unmeasured.mjs [report]    a sweep's report, each source as the sweep read it
+ *   node scripts/mutation-unmeasured.mjs [report]    a run's report, each source as the run read it
  *   node scripts/mutation-unmeasured.mjs --sources   the files the configuration mutates, as the tree has them
  *
- * The report is reports/mutation/mutation.json unless one is named: the
- * merged report, which the workflow's score job has just written.
+ * The report is reports/mutation/mutation.json unless one is named. The
+ * workflow names the merged report of spec-core's workflow, `merged.json` in
+ * its `mutation-report` artifact (spec-core's ADR-0010).
  *
  * It needs `@babel/parser`, which this package does not depend on: Stryker
  * brings it, and the copy read here is the one Stryker's instrumenter
@@ -50,7 +51,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { mutates } from './mutation-shards.mjs';
+import { minimatch } from 'minimatch';
 
 /**
  * The sites the tree keeps under an `as`, each with a comment at its code
@@ -282,6 +283,21 @@ function sourcesUnder(root) {
     if (entry.isFile() && entry.name.endsWith('.ts')) files.push(path.relative(root, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
   }
   return files.sort();
+}
+
+// Stryker's reading of `mutate`: patterns in order, a `!` pattern taking back
+// what an earlier one matched. minimatch is the matcher Stryker reads them
+// with, and comes with it.
+function mutates(patterns, file) {
+  let included = false;
+  for (const pattern of patterns) {
+    if (pattern.startsWith('!')) {
+      if (minimatch(file, pattern.slice(1))) included = false;
+    } else if (minimatch(file, pattern)) {
+      included = true;
+    }
+  }
+  return included;
 }
 
 /** The sources the configuration mutates, as the tree has them, by path. */

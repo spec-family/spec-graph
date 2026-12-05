@@ -95,6 +95,19 @@ since the scans step past an empty match (ADR-0019, amended 2026-10-01). The
 decision is as it was: the sweep runs on the tag of its own accord, and the
 release does not wait for it.
 
+*Amended 2026-12-06.* The release waits for every mutant now. Its `sweep` job
+runs the tagged commit's mutants through `mutation.yml` and spec-core's
+workflow, and `pack` needs it: nothing is packed from a commit with an
+undetected mutant `mutation-baseline.json` does not hold (spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0007](0007-mutation-testing.md), amended 2026-12-06). The reason above
+was a score, which moved with the runner by more than any margin worth a
+gate. The record holds mutants, by file, mutator, text and replacement, and
+a run either finds one it does not hold or does not; a Timeout of Stryker's
+clock, the verdict a runner moves, is undetected there, never a kill. A new
+one is killed, explained beside its line or recorded, in a pull request
+before the tag. No push of a tag runs the mutants any more.
+
 ### The actions are pinned to commits
 
 Every `uses:` in all three workflows names a commit, with the tag beside it as a

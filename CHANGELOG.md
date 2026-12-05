@@ -115,6 +115,16 @@ records.
   spec-graph's own for now: spec-core's log has no `help` for a rule and no
   `none` level.
 
+- **The mutation gate is the family's.** A pull request runs the mutants of
+  the lines it changes and fails on one no test detects and no comment
+  explains, and on a Timeout of Stryker's clock; every mutant runs weekly and
+  before each release against `mutation-baseline.json`. The sharded sweep on
+  every push to main, the incremental sweep on pull requests and the `break`
+  are gone (spec-core's
+  [ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+  ADR-0007 and ADR-0019, amended 2026-12-06). Development only: nothing the
+  package ships changes. Upgrading: nothing to do.
+
 ### Fixed
 
 - **A document set aside, `deferred` or `postponed`, no longer reports its

@@ -43,14 +43,25 @@ permissions:
 jobs:
   # The whole matrix, on the commit being published. CI on main cancels a run
   # when a newer push arrives, so a tagged commit may never have finished one.
-  # The mutation sweep is not here: it runs on a `v*` tag of its own accord,
-  # and a gate the release waits on would make every release wait for a number
-  # that moves with the runner (ADR-0007, ADR-0021).
   ci:
     uses: ./.github/workflows/ci.yml
 
+  # Every mutant, on the commit being published, set beside the record of
+  # those known (mutation.yml): nothing is packed from a commit with an
+  # undetected mutant the record does not hold. A new one is killed,
+  # explained beside its line, or recorded, in a pull request before the tag
+  # (spec-core's ADR-0010; ADR-0007 and ADR-0021, amended 2026-12-06). Until
+  # then the sweep ran on a `v*` tag of its own accord and the release did not
+  # wait for it, as its gate was a score that moved with the runner; the
+  # record holds mutants, not a number, and a run either finds a new one or
+  # does not.
+  sweep:
+    uses: ./.github/workflows/mutation.yml
+    permissions:
+      contents: read
+
   pack:
-    needs: ci
+    needs: [ci, sweep]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:

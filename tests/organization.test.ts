@@ -238,7 +238,7 @@ describe('the files of this repository', () => {
         'docs/adr/0021-releases-are-published-by-ci.md',
         '.github/workflows/release.yml',
         'package.json',
-        'scripts/mutation-shards.mjs',
+        'scripts/mutation-unmeasured.mjs',
         'src/cli.ts',
         'bin/spec-graph.js',
       ]),

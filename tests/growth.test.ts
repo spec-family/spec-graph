@@ -33,10 +33,10 @@ import type { Source } from '../src/runner.js';
  * no room for noise, only for a sort, whose comparisons grow by 5 at most at
  * these sizes.
  *
- * The sweep leaves this file out (vitest.mutation.config.ts): replacing an
- * iterator's `next` ends the engine's fast path for every loop of its kind,
- * for the rest of the worker's life, and a worker of the sweep runs the suite
- * once for each mutant.
+ * The mutation suite leaves this file out (vitest.mutation.config.ts):
+ * replacing an iterator's `next` ends the engine's fast path for every loop of
+ * its kind, for the rest of the worker's life, and a worker of a mutation run
+ * runs the suite once for each mutant.
  *
  * The pipeline is imported inside each test: a module that throws while it
  * loads fails no test.

@@ -57,8 +57,8 @@ const ATTRIBUTE = /([A-Za-z_][A-Za-z0-9_-]*)\s*(?:=\s*("([^"]*)"|'([^']*)'|([^\s
 /** Attributes each directive understands. Anything else is reported, not ignored. */
 const SCHEMA: Readonly<Record<DirectiveName, readonly string[]>> = {
   'spec-node': ['id', 'status', 'title', 'aliases', 'kind'],
-  // Takes no attributes: the file either is a record or it is not. A mutant
-  // that lists `Stryker was here` lists no name: one never holds a space.
+  // Takes no attributes: the file either is a record or it is not.
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: the name it lists holds spaces, and an attribute's name, as ATTRIBUTE reads it, never holds one.
   'spec-history': [],
   'spec-item': ['id', 'state', 'title', 'owner', 'note'],
   'spec-edge': ['kind', 'to', 'from', 'reason'],

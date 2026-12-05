@@ -265,9 +265,11 @@ const SEGMENT_DOT = /(?<=^|[/{,}])\./g;
 /**
  * How a reference target is matched. Every option is spelled out, though the
  * dialect reads `{}` the same way today: its defaults are spec-core's to
- * change, and this reading is spec-graph's to keep. A mutant that drops one,
- * or all of them, is equivalent until then.
+ * change, and this reading is spec-graph's to keep.
  */
+// mutation-equivalent next-line ObjectLiteral `{ dialect: 'path', caseSensitive: false, literal: 'file' }` -> `{}`: with no dialect the dialect reads a literal as a file, as `literal: 'file'` has it, and an unset case is ignored, as `caseSensitive: false` has it, until spec-core changes either.
+// mutation-equivalent next-line StringLiteral `'path'` -> `""`: a dialect that is none of the three reads a literal as a file, as `literal: 'file'` has the path dialect read it, and nothing that reads a target asks the dialect anything else.
+// mutation-equivalent next-line StringLiteral `'file'` -> `""`: the path dialect reads a literal as a directory or as either only when told so, and as a file otherwise.
 const TARGET: FamilyGlobOptions = { dialect: 'path', caseSensitive: false, literal: 'file' };
 
 /**

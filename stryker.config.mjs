@@ -20,14 +20,15 @@ export default {
   testRunner: 'vitest',
 
   // `related` is on by default, and limits the initial test run to test files
-  // that import a mutated file. With every file mutated that is the whole suite.
-  // CI mutates a quarter of the files at a time (scripts/mutation-shards.mjs),
-  // and then which tests ran would depend on which files a shard holds - a test
-  // that reaches a file other than through an import would drop out of one shard
-  // and not out of a run over everything. Off, every shard runs every test, and
-  // perTest coverage still narrows each mutant to the tests that reach it.
-  // vitest.mutation.config.ts says which two files the sweep leaves out, and
-  // why a mutant's quickest test files run first.
+  // that import a mutated file. The family's workflow hands each run of Stryker
+  // a few ranges of a few files (a pull request's changed lines, or one
+  // shard's share of every mutant), and then which tests ran would depend on
+  // which files a run holds: a test that reaches a file other than through an
+  // import would drop out of one run and not out of another. Off, every run
+  // starts from every test, and perTest coverage still narrows each mutant to
+  // the tests that reach it. vitest.mutation.config.ts says which files the
+  // mutation suite leaves out, and why a mutant's quickest test files run
+  // first.
   vitest: { configFile: 'vitest.mutation.config.ts', related: false },
 
   // perTest is what makes this practical: only the handful of tests that
@@ -55,26 +56,35 @@ export default {
   // which would rewrite the fixture documents and shift every line number the
   // suite asserts on. Only the mutated sources need it - and a vendored file
   // must not get it, or it no longer has the hash tests/vendor.test.ts checks,
-  // and that one test would kill every mutant in the sweep.
+  // and that one test would kill every mutant in the run.
   disableTypeChecks: 'src/{*.ts,!(vendor)/**/*.ts}',
 
   reporters: ['html', 'clear-text', 'progress'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   clearTextReporter: { allowColor: false, maxTestsToLog: 0 },
 
-  // A mutant that hangs is a real detection - a mutated regex can turn linear
-  // scanning into catastrophic backtracking - but each one costs a worker the
-  // full budget. The first run here logged 185 timeouts, and at 60s apiece that
-  // was most of its 27 minutes. The whole suite runs in about a second, so 15s
-  // is still far longer than any healthy mutant needs.
-  timeoutMS: 15000,
-  concurrency: 8,
-  // `break` is a regression guard, not an aspiration: it sits below the score
-  // that actually governs, CI's full sweep, so that losing ground fails the
-  // build while ordinary refactoring does not. That sweep read 96.28% over
-  // 8,221 mutants on d5f9abd, after two passes over the survivors of every
-  // module (ADR-0007). 257 of its detections are timeouts, and losing every
-  // one of them would still leave 93.15%: 93 survives the worst case the
-  // timeouts can do, and stays there until a sweep says it can move.
-  thresholds: { high: 97, low: 93, break: 93 },
+  // A mutant that hangs is a real detection when Stryker's hit counter ends
+  // it, and not when this clock does (spec-core's ADR-0010): a loop that no
+  // longer ends, such as a mutated regex gone to catastrophic backtracking,
+  // runs until the hit limit, a count that is the same on any runner. Every
+  // other Timeout is this clock's, `timeoutFactor` (1.5) times the covering
+  // tests' own time plus this, and fails the gate. So it sits above the
+  // mutation suite's own bound on a test and a hook, 30 seconds in
+  // vitest.mutation.config.ts: a mutant that leaves a test waiting on what
+  // never comes fails that test, a kill, before the clock ends the mutant.
+  // The whole suite runs in about a second, and the slowest file,
+  // tests/cli.test.ts, in under two, so a healthy mutant never comes near it;
+  // a hung one costs its worker the 40 seconds. Under the old sweeps it was
+  // 15 seconds, under the test bound, and the first run here logged 185
+  // timeouts at 60 seconds apiece (ADR-0007). tests/mutation-order.test.ts
+  // holds the two bounds in that order.
+  timeoutMS: 40000,
+  // No concurrency here: the family's workflow runs four mutants at once, one
+  // to each of the hosted runner's four cores (`--concurrency 4`), and any
+  // other run is left to Stryker, which sizes it to the host.
+  // The score is reported and never a gate: a pull request fails on a mutant
+  // of a line it changed that is undetected and unexplained, and the weekly
+  // run on one new against mutation-baseline.json (spec-core's ADR-0010;
+  // ADR-0007, amended 2026-12-06). The family's plan refuses a `break`.
+  thresholds: { high: 97, low: 93, break: null },
 };

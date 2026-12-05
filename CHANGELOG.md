@@ -51,6 +51,16 @@ records.
   line. A history is read as written oldest first: a list written newest
   first reads as its oldest entry.
 
+### Fixed
+
+- **An empty anchor is the top of the document.** `[Back to top](#)` and
+  `[x](b.md#)` were each `broken-reference`, "points at an anchor that
+  does not exist"; in HTML and on GitHub `#` is the top of the page, and
+  READMEs link it often. Each is now a reference to the document. A link
+  whose destination is an ellipsis alone, `[NN](…)`, as a sentence
+  describing a template writes one, is no reference, where it was
+  `broken-reference`. Only reports less. Upgrading: nothing to do.
+
 ## 0.26.0
 
 Every report says what a run read nothing in: the files it left out for a

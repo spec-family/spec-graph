@@ -432,6 +432,8 @@ function pathAliases(path: string): string[] {
 /* Resolution                                                                 */
 /* -------------------------------------------------------------------------- */
 
+const ELLIPSIS = /^…+$/u;
+
 function resolveOne(
   candidate: ReferenceCandidate,
   entry: ExtractedDocument,
@@ -450,6 +452,11 @@ function resolveOne(
   }
 
   if (isExternal(bare)) return null;
+  // A destination that is an ellipsis character alone, `[NN](…)`, is a link
+  // not written yet, as a sentence describing a template writes one. Only
+  // U+2026 is matched: three ASCII dots name nothing already, since a target's
+  // trailing dots are the sentence's.
+  if (ELLIPSIS.test(bare)) return null;
   // A link to source code, an image or a config file is not a specification
   // reference. Validating it would report an error on the most ordinary thing a
   // design document does.
@@ -769,6 +776,9 @@ function bindAnchor(
   under: IdsUnder,
   options: ResolveOptions,
 ): Edge | DanglingRef | SuppressedRef | null {
+  // An empty anchor, `[Back to top](#)` or `b.md#`, is the top of the
+  // document, in HTML and on GitHub alike.
+  if (anchor.length === 0) return makeEdge(candidate, documentId);
   // Every document, a file or a region of one, registered its anchors, and a
   // document id here is always one of theirs.
   const anchors = index.anchors.get(documentId) as ReadonlySet<string>;

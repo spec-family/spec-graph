@@ -11,6 +11,18 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Fixed
+
+- **An empty anchor is the top of the document.** `[Back to top](#)` and
+  `[x](b.md#)` were each `broken-reference`, "points at an anchor that
+  does not exist"; in HTML and on GitHub `#` is the top of the page, and
+  READMEs link it often. Each is now a reference to the document. A link
+  whose destination is an ellipsis alone, `[NN](…)`, as a sentence
+  describing a template writes one, is no reference, where it was
+  `broken-reference`. Only reports less. Upgrading: nothing to do.
+
 ## 0.26.0
 
 Every report says what a run read nothing in: the files it left out for a

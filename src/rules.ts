@@ -74,6 +74,7 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'target-without-protocol': 'error',
   'unrecorded-figure': 'error',
   'missing-path': 'error',
+  'missing-import': 'warn',
   'missing-command': 'error',
 });
 
@@ -104,6 +105,7 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'target-without-protocol': 'a claim whose label asks for a measurement cites no protocol',
   'unrecorded-figure': 'a marked figure names no record, or one with no dated result',
   'missing-path': 'an orientation document names a path the repository does not hold',
+  'missing-import': 'an orientation document imports a file the repository does not hold',
   'missing-command': 'an orientation document names a script, target or recipe no manifest declares',
 });
 
@@ -143,6 +145,7 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'target-without-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'unrecorded-figure': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'missing-path': 'docs/adr/0029-an-orientation-document-names-what-exists.md',
+  'missing-import': 'docs/adr/0029-an-orientation-document-names-what-exists.md',
   'missing-command': 'docs/adr/0029-an-orientation-document-names-what-exists.md',
 });
 
@@ -283,6 +286,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   registerFindings(corpus, options, emit);
   protocolFindings(graph, corpus, options, emit);
   missingPaths(corpus, options, emit);
+  missingImports(corpus, options, emit);
   missingCommands(corpus, options, emit);
   misreadKeys(corpus, emit);
   selfReferences(graph, emit);
@@ -1091,6 +1095,8 @@ export interface OrientationCheck {
   readonly extensions: readonly string[];
   /** Where a bare file name is looked for, repository-relative. */
   readonly roots: readonly string[];
+  /** Whether a fenced block of shell commands is read for the commands it runs. */
+  readonly fences: boolean;
 }
 
 /**
@@ -1126,6 +1132,7 @@ function missingPaths(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit):
   // none has had nothing looked for.
   if (orientation === undefined || pathExists === undefined) return;
   for (const mention of corpus.paths) {
+    if (mention.imported === true) continue;
     const bare = mention.path.replace(/\/+$/, '');
     // Every document read has its set, empty where it marks nothing.
     const allowed = corpus.pathsAllowed.get(mention.at.file)!;
@@ -1148,6 +1155,37 @@ function missingPaths(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit):
       target: mention.path,
       related: [],
       hint: missingPathHint(mention.path, bare, options),
+    }));
+  }
+}
+
+/**
+ * A file an orientation document imports, `@docs/testing.md` alone on a
+ * line, that the repository does not hold (ADR-0029, amended 2026-12-05). An
+ * agent reads an import of a missing file as nothing, without a word. The
+ * file is the path from the document's directory, and only there: an import
+ * is not looked for under the root or `roots`. The `@spec-path` marks hold
+ * for it as for any path, a file git ignores is its writer's own, and one
+ * outside the repository is no file of it.
+ */
+function missingImports(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit): void {
+  const { pathExists } = options;
+  // Imports are read only from an orientation document, whose paths the
+  // runner refuses to leave without a way to look.
+  if (pathExists === undefined) return;
+  for (const mention of corpus.paths) {
+    if (mention.imported !== true) continue;
+    if (corpus.pathsAllowed.get(mention.at.file)!.has(mention.path)) continue;
+    const file = normalisePosix(joinPosix(dirnamePosix(mention.at.file), mention.path));
+    if (file === '..' || file.startsWith('../')) continue;
+    if (pathExists(file) || options.isGitIgnored?.(file) === true) continue;
+    emit('missing-import', () => ({
+      message: `\`@${mention.path}\` imports ${file}, which the repository does not hold, and an agent reads it as nothing`,
+      at: mention.at,
+      nodes: [mention.owner],
+      target: mention.path,
+      related: [],
+      hint: `correct the path, written from the document's directory, or mark it in the document: <!-- @spec-path created="${mention.path}" --> for one this work creates, external="${mention.path}" for one in another repository`,
     }));
   }
 }

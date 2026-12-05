@@ -141,6 +141,7 @@ follows `npx --no-install @spec-family/` at a prompt.
 | `target-without-protocol` | error | A claim whose label asks for a measurement and cites no protocol |
 | `unrecorded-figure` | error | A figure marked `@spec-figure` that names no record, or one with no dated result |
 | `missing-path` | error | A path an orientation document names in a code span that the repository does not hold |
+| `missing-import` | warn | A file an orientation document imports with an `@path` line that the repository does not hold |
 | `missing-command` | error | A script, target or recipe an orientation document runs in a code span that its `package.json`, Makefile or justfile does not declare |
 
 `--rule self-reference=off` overrides one, and once a repository is clean,

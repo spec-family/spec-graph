@@ -178,7 +178,7 @@ CLAUDE.md and CONTRIBUTING.md gave more than thirty.
 spec-graph configures `orientation` for its own CLAUDE.md and
 CONTRIBUTING.md, with `src` among its roots, and holds both to it.
 
-*Amended 2026-12-05 (proposed).* **An orientation document's imports, a
+*Amended 2026-12-05.* **An orientation document's imports, a
 Makefile's includes and, where asked, its fenced commands are read.** Three
 things the documents name went unread: an agent's instructions import
 others, and an import of a file nobody kept is read by the agent as
@@ -187,7 +187,8 @@ nothing, without a word; a Makefile that includes another turned every
 block, where none was read.
 
 - **An import line**: a line whose whole text is `@` and a path, `@AGENTS.md`
-  or `@docs/agents/testing.md`, at most three spaces in or as a bullet list
+  or `@docs/agents/testing.md`, a path holding a `/` or ending in an
+  extension after a name, at most three spaces in or as a bullet list
   item, outside code and comments, as Claude Code and Gemini CLI import a
   file into the instructions that name it. The path is the import's file,
   from the document's directory; `@./x` and `@../x` say so outright.
@@ -197,7 +198,8 @@ block, where none was read.
   path, and a file git ignores (`@CLAUDE.local.md`) is not looked for.
 - **Not an import**: `@` and a word inside a sentence, which is a mention
   (`@octocat`) or a package (`@types/node`) as often as an import; `@~/x`,
-  the reader's home; `@/x`, a path outside the repository; and `@` alone.
+  the reader's home; `@/x`, and a path that leaves the repository, which
+  is none of its files; and `@` alone.
   The file an import names is not read as an orientation document unless
   `orientation.files` names it.
 - **A Makefile's literal includes are read.** `include common.mk`, and

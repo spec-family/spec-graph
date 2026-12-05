@@ -16,7 +16,7 @@ import { byPath, createGlobMatcher, createReferenceFilter, MAX_FILE_SIZE, pathsB
 import { buildGraph, type SpecGraph } from './graph.js';
 import { isFamilyDirectory, isFamilyName } from './identity.js';
 import { isNegation, negationRefusal } from './config.js';
-import { dirnamePosix, toPosix } from './paths.js';
+import { dirnamePosix, joinPosix, normalisePosix, toPosix } from './paths.js';
 import { resolveCorpus, type ResolvedCorpus } from './resolve.js';
 import type { ProjectRule } from './project-rules.js';
 import { createRegisterCheck, summariseRegisters, type RegisterCheck, type RegisterSummary } from './registers.js';
@@ -217,7 +217,7 @@ export interface AnalyseSourcesOptions extends RuleOptions {
  */
 export function createOrientationCheck(config: OrientationConfig | undefined): OrientationCheck | undefined {
   if (config === undefined) return undefined;
-  return { isOrientation: createGlobMatcher(config.files), extensions: config.extensions ?? [], roots: config.roots ?? [] };
+  return { isOrientation: createGlobMatcher(config.files), extensions: config.extensions ?? [], roots: config.roots ?? [], fences: config.fences === true };
 }
 
 /**
@@ -354,7 +354,7 @@ function extractSources(sources: readonly Source[], options: AnalyseSourcesOptio
         claims: options.claimsIn?.(source.path),
         ledger: options.isLedger?.(source.path) === true,
         protocols: options.protocols?.holds(source.path) === true ? { heading: options.protocols.heading, result: options.protocols.result } : undefined,
-        orientation: options.orientation?.isOrientation(source.path) === true ? { extensions: options.orientation.extensions } : undefined,
+        orientation: options.orientation?.isOrientation(source.path) === true ? { extensions: options.orientation.extensions, fences: options.orientation.fences } : undefined,
       }),
     );
   }
@@ -562,6 +562,10 @@ export function orientationDocumentsAt(root: string): string[] {
  * it, so `makefile` is not `Makefile` on a host whose disk folds case, and a
  * run reports the same file everywhere. Asked only of the directories that
  * hold an orientation document naming a command, and those above them.
+ *
+ * A Makefile's includes are read from its directory, as make reads them,
+ * and only inside the repository: one outside it, or one that cannot be
+ * read, leaves the Makefile alone (ADR-0029, amended 2026-12-05).
  */
 export function createManifestReader(root: string): (directory: string, kind: CommandKind) => Manifest | undefined {
   const listed = (directory: string): ReadonlySet<string> => {
@@ -576,7 +580,16 @@ export function createManifestReader(root: string): (directory: string, kind: Co
     const name = MANIFESTS[kind].find((candidate) => names.has(candidate));
     if (name !== undefined) {
       const file = directory === '' ? name : `${directory}/${name}`;
-      return { file, names: namesIn(kind, readFileSync(`${root}/${file}`, 'utf8')) };
+      const include = (name: string): string | null => {
+        const path = normalisePosix(joinPosix(directory, name));
+        if (name.startsWith('/') || path.startsWith('../')) return null;
+        try {
+          return readFileSync(`${root}/${path}`, 'utf8');
+        } catch {
+          return null;
+        }
+      };
+      return { file, names: namesIn(kind, readFileSync(`${root}/${file}`, 'utf8'), include) };
     }
     return directory === '' ? undefined : find(dirnamePosix(directory), kind);
   };

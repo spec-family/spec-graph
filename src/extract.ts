@@ -755,7 +755,7 @@ export interface ExtractInput {
    * The extensions that make a token a path, where the file orients a reader
    * and is held to the paths it names (ADR-0029).
    */
-  readonly orientation?: { readonly extensions: readonly string[] } | undefined;
+  readonly orientation?: { readonly extensions: readonly string[]; readonly fences?: boolean | undefined } | undefined;
 }
 
 /**
@@ -1006,9 +1006,9 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
     row: null,
     protocols: protocols.map((protocol) => protocol.protocol),
     figures: figuresOf(directives, allItems, ownerAt, at),
-    paths: input.orientation === undefined ? [] : pathsOf(scanned, input.orientation.extensions, allItems, ownerAt, at),
+    paths: input.orientation === undefined ? [] : [...pathsOf(scanned, input.orientation.extensions, allItems, ownerAt, at), ...importsOf(scanned, allItems, ownerAt, at)],
     pathsAllowed: directives.filter((directive) => directive.name === 'spec-path').flatMap((directive) => [...attrList(directive, 'created'), ...attrList(directive, 'external')]),
-    commands: input.orientation === undefined ? [] : commandsOf(scanned, allItems, ownerAt, at),
+    commands: input.orientation === undefined ? [] : commandsOf(scanned, allItems, ownerAt, at, input.orientation.fences === true),
     commandsAllowed: directives.filter((directive) => directive.name === 'spec-command').flatMap((directive) => [...attrList(directive, 'created'), ...attrList(directive, 'absent')]),
     identity,
     scanned,
@@ -1707,20 +1707,90 @@ function pathsOf(
  */
 const EXAMPLE = /\be\.\s?g\.[,:]?(?:[\s,+&/]|`[^`\n]*`|\b(?:or|and)\b)*$/i;
 
-/** The commands an orientation document names in its code spans, one per name each runs. */
+/** The commands an orientation document names in its code spans, and where asked in its fenced shell blocks, one per name each runs. */
 function commandsOf(
   scanned: ScannedDocument,
   items: readonly ItemNode[],
   ownerAt: (offset: number) => string,
   at: (start: number, end: number) => SourceRef,
+  fences: boolean,
 ): CommandMention[] {
   const out: CommandMention[] = [];
-  for (const span of scanned.codeSpans) {
-    const command = scanned.text.slice(span.start, span.end).replace(/^`+|`+$/g, '').trim();
+  const spans = scanned.codeSpans.map((span) => ({ text: scanned.text.slice(span.start, span.end).replace(/^`+|`+$/g, '').trim(), start: span.start, end: span.end }));
+  const lines = fences ? fencedCommands(scanned).map((line) => ({ ...line, end: line.start + line.text.length })) : [];
+  for (const { text: command, start, end } of [...spans, ...lines]) {
     const read = commandIn(command);
     if (read === null) continue;
-    const owner = ownerOf(items, span.start) ?? ownerAt(span.start);
-    for (const name of read.names) out.push({ owner, tool: read.tool, kind: read.kind, name, command, at: at(span.start, span.end) });
+    const owner = ownerOf(items, start) ?? ownerAt(start);
+    for (const name of read.names) out.push({ owner, tool: read.tool, kind: read.kind, name, command, at: at(start, end) });
+  }
+  return out;
+}
+
+/**
+ * A line that imports a file, as Claude Code and Gemini CLI read one: `@`
+ * and a path, the whole of the line, at most three spaces in or as a bullet
+ * list item (ADR-0029, amended 2026-12-05). A path that opens with `~` is
+ * the reader's home and one that opens with `/` is outside the repository,
+ * so neither is an import of it.
+ */
+const IMPORT_LINE = /^ {0,3}(?:[-*+][ \t]+)?@([^\s~/@][^\s]*)[ \t]*$/;
+
+/**
+ * The files an orientation document imports, each a path from the document's
+ * directory. A path holds a `/` or ends in an extension after a name, so a
+ * mention alone on a line, `@octocat`, is none; `@types/node` inside a
+ * sentence is never read, since only a whole line is.
+ */
+function importsOf(
+  scanned: ScannedDocument,
+  items: readonly ItemNode[],
+  ownerAt: (offset: number) => string,
+  at: (start: number, end: number) => SourceRef,
+): PathMention[] {
+  const out: PathMention[] = [];
+  for (const line of scanned.lines) {
+    if (!isMarkdownLine(line) || line.comment) continue;
+    const found = IMPORT_LINE.exec(line.content);
+    if (found === null) continue;
+    const path = found[1]!;
+    if (!PATH_TOKEN.test(path) || !/\p{L}/u.test(path) || !(path.includes('/') || /[^./]\.[\p{L}\p{N}]+$/u.test(path))) continue;
+    const start = line.contentStart + line.content.indexOf('@');
+    out.push({ owner: ownerOf(items, start) ?? ownerAt(start), path, at: at(start, start + 1 + path.length), imported: true });
+  }
+  return out;
+}
+
+/** The info strings of a fenced block whose lines are shell commands. */
+const SHELLS: ReadonlySet<string> = new Set(['bash', 'sh', 'shell', 'zsh', 'console']);
+
+/**
+ * The commands of the fenced shell blocks of an orientation document, each
+ * line read as a code span is, where `orientation.fences` asks for it
+ * (ADR-0029, amended 2026-12-05). A `$ ` prompt is taken off, and a
+ * `console` block's commands are the lines that open with one, since its
+ * other lines are output. A line that continues one ending in a backslash
+ * is not read; the line that ends in one, a comment, a closing fence and
+ * a prompt alone name no command a code span would read either.
+ */
+function fencedCommands(scanned: ScannedDocument): { text: string; start: number }[] {
+  const out: { text: string; start: number }[] = [];
+  for (const block of scanned.blocks) {
+    const language = block.info.split(/\s/, 1)[0]!.toLowerCase();
+    // Only a fenced block has an info string, so the kind need not be asked.
+    if (!SHELLS.has(language)) continue;
+    let continued = false;
+    // The opening fence is the block's first line.
+    for (const line of scanned.lines.slice(block.line, block.endLine)) {
+      const text = line.content.trim();
+      const continuing = continued;
+      continued = text.endsWith('\\');
+      if (continuing) continue;
+      const prompted = text.startsWith('$ ');
+      if (language === 'console' && !prompted) continue;
+      const command = prompted ? text.slice(1).trim() : text;
+      out.push({ text: command, start: line.contentStart + line.content.indexOf(command) });
+    }
   }
   return out;
 }

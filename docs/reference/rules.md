@@ -29,6 +29,7 @@ prints the same pointer beside the selector each rule is.
 | `target-without-protocol` | error | A claim whose label asks for a measurement and cites no protocol | [ADR-0028](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0028-a-figure-rests-on-a-record.md) |
 | `unrecorded-figure` | error | A figure marked `@spec-figure` that names no record, or one with no dated result | [ADR-0028](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0028-a-figure-rests-on-a-record.md) |
 | `missing-path` | error | A path an orientation document names in a code span that the repository does not hold | [ADR-0029](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0029-an-orientation-document-names-what-exists.md) |
+| `missing-import` | warn | A file an orientation document imports with an `@path` line that the repository does not hold | [ADR-0029](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0029-an-orientation-document-names-what-exists.md) |
 | `missing-command` | error | A script, target or recipe an orientation document runs in a code span that its `package.json`, Makefile or justfile does not declare | [ADR-0029](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0029-an-orientation-document-names-what-exists.md) |
 
 Override any of them:

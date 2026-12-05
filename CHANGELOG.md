@@ -11,6 +11,28 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Breaking
+
+- **A Makefile that includes another is read** (ADR-0029, amended
+  2026-12-05). `include`, `-include` and `sinclude` are read from the
+  Makefile's directory, and theirs too, each file once, where the Makefile
+  was left alone before. A `make` command an orientation document names
+  that no file of it declares is `missing-command`, an error.
+  Upgrading: correct the command, mark it with `@spec-command`, or lower the
+  rule with `--rule missing-command=warn`.
+
+### Added
+
+- **`missing-import`**, a warning: a line of an orientation document that is
+  `@` and a path, alone or as a list item, imports a file the repository
+  does not hold, from the document's directory (ADR-0029, amended
+  2026-12-05).
+- **`"orientation": { "fences": true }`** reads the commands of fenced
+  `bash`, `sh`, `shell`, `zsh` and `console` blocks, line by line, as a code
+  span is. Off by default.
+
 ## 0.26.0
 
 Every report says what a run read nothing in: the files it left out for a

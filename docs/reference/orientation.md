@@ -37,12 +37,28 @@ exist. Name those documents, and what they name is held to the repository:
   `just x` a recipe of the justfile. `missing-command` where it does not.
   A tool's own command (`pnpm add`), a flag that moves the command
   elsewhere (`--filter`, `-w`, `-C`, `--if-present`), a line with an
-  operator, a placeholder or a variable, and a manifest that includes
-  another, or names a target by a pattern or a variable, are left alone,
-  and so is a make target a file beside the Makefile can stand for.
+  operator, a placeholder or a variable, and a Makefile that names a target
+  by a pattern or a variable, are left alone, and so is a make target a file
+  beside the Makefile can stand for. A Makefile's `include`, `-include` and
+  `sinclude` are read from its directory, and theirs too, each file once;
+  one named by a pattern or a variable, outside the repository, or not
+  there leaves the Makefile alone.
   `<!-- @spec-command created="bench" -->` marks a name the work adds, and
   `absent="mutation"` one the document names as not there: "there is no
   `npm run mutation`".
+- A line that is `@` and a path, alone or as a bullet list item, imports
+  that file, as Claude Code and Gemini CLI read it: `@AGENTS.md`,
+  `- @docs/agents/testing.md`. The file is the path from the document's
+  directory. `missing-import`, a warning, where the repository does not
+  hold it: an agent reads a missing import as nothing. `@` and a word in a
+  sentence, `@octocat`, `@~/x` and `@/x` are no import, nor is a file git
+  ignores, and the `@spec-path` marks hold for an import as for a path.
+- With `"fences": true`, a fenced block whose info string is `bash`, `sh`,
+  `shell`, `zsh` or `console` is read line by line for commands, as a
+  code span is, after a `$ ` prompt; a `console` block's commands are its
+  lines that open with one. A comment line and a line continued with a
+  backslash are not read. Off by default: a fenced block is as often
+  another project's commands as this one's.
 - A document `files` names is read whether or not the patterns reach it.
 
 <details>

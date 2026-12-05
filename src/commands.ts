@@ -127,19 +127,48 @@ export function scriptsOf(text: string): ReadonlySet<string> | null {
 }
 
 /**
- * The targets a Makefile declares, or `null` where it may declare more than
- * it says: it includes another file, evaluates text as make, or names a
- * target by a pattern or a variable.
+ * The targets a Makefile declares, and those of the files it includes, or
+ * `null` where it may declare more than it says: it evaluates text as make,
+ * names a target by a pattern or a variable, or includes a file by a name
+ * that is a pattern or a variable, or one `read` cannot give
+ * (ADR-0029, amended 2026-12-05).
+ *
+ * `read` gives an included file's text by the name the include writes, from
+ * the Makefile's directory, as make reads every include of a run; that
+ * file's own includes are read the same way, each file once. With no
+ * `read`, a Makefile that includes another may declare more than it says.
+ */
+export function targetsOf(text: string, read: (name: string) => string | null = () => null): ReadonlySet<string> | null {
+  const names = new Set<string>();
+  const seen = new Set<string>();
+  const pending = [text];
+  while (pending.length > 0) {
+    const included = rulesIn(pending.pop()!, names);
+    if (included === null) return null;
+    for (const name of included) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const source = read(name);
+      if (source === null) return null;
+      pending.push(source);
+    }
+  }
+  return names;
+}
+
+/**
+ * Adds the targets one file of a Makefile declares to `names`, and answers
+ * the names it includes, or `null` where it may declare more than it says.
  *
  * A rule is a line, not indented by a tab, whose names stand before a `:`
  * that does not open `:=` or `::=`. Lines continued with `\` are read as one,
  * a `define` block is skipped, and a comment is no rule.
  */
-export function targetsOf(text: string): ReadonlySet<string> | null {
+function rulesIn(text: string, names: Set<string>): string[] | null {
+  const included: string[] = [];
   // A continuation joins two lines with a space, as make reads it, however
   // the second is indented. A carriage return alone ends no line to make.
   const lines = text.replace(/\\\r?\n/g, ' ').split(/\r?\n/);
-  const names = new Set<string>();
   let defining = false;
   for (const line of lines) {
     if (defining) {
@@ -152,7 +181,17 @@ export function targetsOf(text: string): ReadonlySet<string> | null {
     // NAME :=` writes its colon before an `=`.
     if (/^\s*define\b/.test(line)) defining = true;
     const code = line.split('#', 1)[0]!;
-    if (/^\s*-?s?include\s/.test(code) || code.includes('$(eval')) return null;
+    if (code.includes('$(eval')) return null;
+    // `include`, `-include` and `sinclude` each name files: one named by a
+    // pattern or a variable is a file this cannot name.
+    const include = /^\s*-?s?include\s+(.*)$/.exec(code);
+    if (include !== null) {
+      const files = include[1]!.trim().split(/\s+/);
+      if (files.some((file) => /[$%*?[]/.test(file))) return null;
+      // `include` with no name after it, or only a comment, includes nothing.
+      included.push(...files.filter((file) => file.length > 0));
+      continue;
+    }
     const rule = /^([^:=]+?)\s*::?(?![:=])/.exec(code);
     if (rule === null) continue;
     for (const name of rule[1]!.trim().split(/\s+/)) {
@@ -160,7 +199,7 @@ export function targetsOf(text: string): ReadonlySet<string> | null {
       names.add(name);
     }
   }
-  return names;
+  return included;
 }
 
 /**
@@ -188,12 +227,12 @@ export function recipesOf(text: string): ReadonlySet<string> | null {
 }
 
 /** The names a manifest's text declares, by the kind of name a command runs. */
-export function namesIn(kind: CommandKind, text: string): ReadonlySet<string> | null {
+export function namesIn(kind: CommandKind, text: string, read?: (name: string) => string | null): ReadonlySet<string> | null {
   switch (kind) {
     case 'script':
       return scriptsOf(text);
     case 'target':
-      return targetsOf(text);
+      return targetsOf(text, read);
     case 'recipe':
       return recipesOf(text);
   }

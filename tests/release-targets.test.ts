@@ -229,19 +229,19 @@ describe('a release run', () => {
       };
       const reported = async (...argv: string[]): Promise<[number, string[]]> => {
         const { code, out } = await run(...argv, '--format', 'json');
-        return [code, JSON.parse(out).diagnostics.map((d: { rule: string; severity: string }) => `${d.rule} ${d.severity}`)];
+        return [code, JSON.parse(out).findings.map((d: { rule: string; severity: string }) => `${d.rule} ${d.severity}`)];
       };
 
       // The closed row's malformed target is a warning on a plain run, and
       // fails a release that no open row blocks.
-      expect(await reported('check')).toEqual([EXIT_OK, ['malformed-release-target warn']]);
+      expect(await reported('check')).toEqual([EXIT_OK, ['malformed-release-target warning']]);
       expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
       expect((await run('check', '--release', '0.5.0', '--rule', 'malformed-release-target=warn')).code).toBe(EXIT_OK);
       await configure({ severities: { 'malformed-release-target': 'off' } });
       expect(await reported('check')).toEqual([EXIT_OK, []]);
       expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
       await configure({ strict: true });
-      expect(await reported('check', '--release', '0.5.0', '--rule', 'malformed-release-target=warn')).toEqual([EXIT_OK, ['malformed-release-target warn']]);
+      expect(await reported('check', '--release', '0.5.0', '--rule', 'malformed-release-target=warn')).toEqual([EXIT_OK, ['malformed-release-target warning']]);
       expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
 
       // A plain check's findings, recorded, pass a plain check and not a
@@ -327,7 +327,7 @@ describe('the open rows of a register', () => {
       expect(gated.code).toBe(EXIT_FAILED);
       const json = JSON.parse(gated.out);
       expect(json.release).toBe('0.9.0');
-      expect(json.diagnostics.map((d: { rule: string }) => d.rule)).toEqual(['unmet-release-target', 'unmet-release-target']);
+      expect(json.findings.map((d: { rule: string }) => d.rule)).toEqual(['unmet-release-target', 'unmet-release-target']);
       expect((await run('check', '--release', '0.8.1')).code).toBe(EXIT_OK);
       expect((await run('check', '--release', '1.0.0')).code).toBe(EXIT_FAILED);
       expect((await run('check', '--release', ' 0.8.1 ')).code).toBe(EXIT_OK);

@@ -24,7 +24,7 @@ judge, show or colour a report are refused beside it, exit `2`: `--ratchet`,
 makes none. `--format json` writes what was recorded as a document,
 
 ```json
-{ "version": 1, "recorded": { "file": ".spec-graph-baseline.json", "findings": 2, "entries": 2 } }
+{ "tool": "spec-graph", "toolVersion": "0.27.0", "schemaVersion": 2, "command": "check", "recorded": { "file": ".spec-graph-baseline.json", "findings": 2, "entries": 2 } }
 ```
 
 and `--format markdown` the line, which reads as Markdown already. The options

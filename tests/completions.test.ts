@@ -407,7 +407,7 @@ describe('git, at the edge', () => {
     let out = '';
     const code = await main({ argv: ['check', '--format', 'json'], cwd: root, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
     expect(code).toBe(EXIT_FAILED);
-    expect(JSON.parse(out).diagnostics.map((d: Diagnostic) => [d.rule, d.message])).toEqual([['unknown-commit', 'commit "Charge a refund fee" is not in the history of HEAD']]);
+    expect(JSON.parse(out).findings.map((d: Diagnostic) => [d.rule, d.message])).toEqual([['unknown-commit', 'commit "Charge a refund fee" is not in the history of HEAD']]);
 
     await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], checklists: ['ROADMAP.md'], gitRef: 'no-such-branch' }));
     let err = '';

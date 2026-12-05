@@ -391,18 +391,47 @@ describe('every severity reaches the report', () => {
 });
 
 describe('json report', () => {
-  it('is versioned, and carries positions for every finding', () => {
+  it('opens with the family\'s envelope, and carries positions for every finding', () => {
     const parsed: {
-      version: number;
       ok: boolean;
-      diagnostics: { line: number; endLine: number; related: { line: number }[] }[];
-    } = JSON.parse(formatJson(result()));
-    expect(parsed.version).toBe(1);
-    expect(parsed.ok).toBe(false);
-    for (const diagnostic of parsed.diagnostics) {
+      findings: { line: number; endLine: number; related: { line: number }[] }[];
+    } = JSON.parse(formatJson(result(), { toolVersion: '1.4.2' }));
+    expect(Object.entries(parsed).slice(0, 5)).toEqual([
+      ['tool', 'spec-graph'],
+      ['toolVersion', '1.4.2'],
+      ['schemaVersion', 2],
+      ['command', 'check'],
+      ['ok', false],
+    ]);
+    expect(parsed).not.toHaveProperty('version');
+    expect(parsed).not.toHaveProperty('diagnostics');
+    expect(JSON.parse(formatJson(result()))).not.toHaveProperty('toolVersion');
+    for (const diagnostic of parsed.findings) {
       expect(diagnostic.line).toBeGreaterThan(0);
       expect(diagnostic.endLine).toBeGreaterThanOrEqual(diagnostic.line);
     }
+  });
+
+  it("writes the family's severity words, and counts the notes as notes (spec-core ADR-0005, amended 2026-11-12)", () => {
+    const base = result();
+    const at = base.diagnostics[0]!;
+    const report: AnalysisResult = {
+      ...base,
+      diagnostics: (['error', 'warn', 'info'] as const).map((severity) => ({ ...at, severity })),
+      summary: { ...base.summary, errors: 1, warnings: 2, infos: 3 },
+    };
+    const parsed = JSON.parse(formatJson(report)) as { summary: Record<string, number>; findings: { severity: string }[] };
+    expect(parsed.findings.map((finding) => finding.severity)).toEqual(['error', 'warning', 'note']);
+    // In the place `infos` held, so a reader of the order sees the same.
+    expect(Object.entries(parsed.summary).filter(([key]) => key !== 'durationMs')).toEqual([
+      ['documents', base.summary.documents],
+      ['items', base.summary.items],
+      ['edges', base.summary.edges],
+      ['openObligations', base.summary.openObligations],
+      ['errors', 1],
+      ['warnings', 2],
+      ['notes', 3],
+    ]);
   });
 
   it('ends with a newline so it concatenates cleanly', () => {
@@ -425,10 +454,10 @@ describe('json report', () => {
   });
 
   it('carries the related locations of each finding', () => {
-    const parsed: { diagnostics: { related: { file: string; line: number; note: string }[] }[] } = JSON.parse(
+    const parsed: { findings: { related: { file: string; line: number; note: string }[] }[] } = JSON.parse(
       formatJson(result()),
     );
-    const withRelated = parsed.diagnostics.find((d) => d.related.length > 0);
+    const withRelated = parsed.findings.find((d) => d.related.length > 0);
     expect(withRelated).toBeDefined();
     for (const entry of withRelated?.related ?? []) {
       expect(entry.file.length).toBeGreaterThan(0);

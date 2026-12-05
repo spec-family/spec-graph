@@ -207,7 +207,7 @@ describe('a run with the key in its configuration', () => {
     };
     const findings = async (config: string) => {
       const { code, out } = await run(config);
-      return [code, (JSON.parse(out) as { diagnostics: { rule: string }[] }).diagnostics.map((diagnostic) => diagnostic.rule)];
+      return [code, (JSON.parse(out) as { findings: { rule: string }[] }).findings.map((diagnostic) => diagnostic.rule)];
     };
     expect(await findings('{ "ignoreStatus": false }\n')).toEqual([1, ['live-supersession']]);
     expect(await findings('{ "ignoreStatus": ["specs"] }\n')).toEqual([0, []]);

@@ -14,6 +14,8 @@
  * disappeared, and never to have changed.
  */
 
+import { jsonEnvelope } from './report.js';
+
 /** Refused input: not JSON, not an export, or a version this cannot read. */
 export class DiffInputError extends Error {
   constructor(message: string) {
@@ -142,7 +144,9 @@ function text(value: unknown): string | null {
  *
  * Checked as far as the comparison reads it and no further: a field this does
  * not use is not a reason to refuse a file, and a later export that adds fields
- * is still version 1.
+ * is still the version it was. An export is read at `schemaVersion` 2, the
+ * family's envelope, and at the `version` 1 that came before it: a
+ * baseline's export kept from the release before reads as it did.
  */
 export function parseGraphExport(raw: string, source: string): GraphExport {
   let parsed: unknown;
@@ -154,8 +158,9 @@ export function parseGraphExport(raw: string, source: string): GraphExport {
   if (!isRecord(parsed) || !Array.isArray(parsed['nodes']) || !Array.isArray(parsed['edges'])) {
     throw new DiffInputError(`${source} is not a graph export; make it with \`spec-graph graph --graph-format json\``);
   }
-  if (parsed['version'] !== 1) {
-    throw new DiffInputError(`${source} is export version ${JSON.stringify(parsed['version'])}, and this reads version 1`);
+  if (parsed['schemaVersion'] !== 2 && parsed['version'] !== 1) {
+    const given = parsed['schemaVersion'] ?? parsed['version'];
+    throw new DiffInputError(`${source} is export version ${JSON.stringify(given)}, and this reads schemaVersion 2 and the version 1 before it`);
   }
 
   const generator = isRecord(parsed['generator']) ? parsed['generator'] : null;
@@ -501,8 +506,8 @@ export function formatDiffText(diff: GraphDiff): string {
 }
 
 /** The report for a bot: the diff itself, with the verdict and warning beside it. */
-export function formatDiffJson(diff: GraphDiff): string {
-  return `${JSON.stringify({ version: 1, verdict: diffVerdict(diff), warning: generatorWarning(diff), ...diff }, null, 2)}\n`;
+export function formatDiffJson(diff: GraphDiff, toolVersion?: string): string {
+  return `${JSON.stringify({ ...jsonEnvelope('diff', toolVersion), verdict: diffVerdict(diff), warning: generatorWarning(diff), ...diff }, null, 2)}\n`;
 }
 
 // A table cell: a pipe would end the cell, and a newline would end the row.

@@ -156,8 +156,8 @@ describe('maxRelated', () => {
         env: { NO_COLOR: '1' },
         isTTY: false,
       });
-      const report = JSON.parse(out) as { diagnostics: { rule: string; related: unknown[] }[] };
-      return report.diagnostics.filter((finding) => finding.rule === 'orphaned-obligation').map((finding) => finding.related.length);
+      const report = JSON.parse(out) as { findings: { rule: string; related: unknown[] }[] };
+      return report.findings.filter((finding) => finding.rule === 'orphaned-obligation').map((finding) => finding.related.length);
     };
     expect(await related()).toEqual([3]);
     await writeFile(`${ROOT}/${SOURCE}`, JSON.stringify({ maxRelated: 1 }));

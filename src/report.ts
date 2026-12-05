@@ -861,20 +861,51 @@ function githubLevel(severity: Severity): 'error' | 'warning' | 'notice' {
   }
 }
 
+/** The commands that write a JSON document for a script. */
+export type JsonCommand = 'check' | 'query' | 'graph' | 'diff';
+
+/**
+ * Each command's document version. A field removed, renamed or given another
+ * meaning moves its command's number, and a field added does not. All four
+ * are 2: round 30 removed the `version` each wrote as 1.
+ */
+const SCHEMA_VERSIONS = { check: 2, query: 2, graph: 2, diff: 2 } satisfies Record<JsonCommand, number>;
+
+/**
+ * What every JSON document a command writes for a script opens with, the
+ * family's envelope (spec-core ADR-0005, amended 2026-11-12): the tool, its
+ * release, the document's version and the command that wrote it. The
+ * release is the caller's to give, since reading the package's own version
+ * is I/O; a library call that gives none writes no `toolVersion`. The
+ * baseline is no such document: a file this tool reads back keeps its own
+ * `version` (ADR-0012).
+ */
+export function jsonEnvelope(
+  command: JsonCommand,
+  toolVersion: string | undefined,
+): { tool: 'spec-graph'; toolVersion: string | undefined; schemaVersion: number; command: JsonCommand } {
+  // An undefined `toolVersion` is dropped by JSON.stringify, as every caller writes it.
+  return { tool: 'spec-graph', toolVersion, schemaVersion: SCHEMA_VERSIONS[command], command };
+}
+
+/** A severity as the family writes it, in SARIF's words (spec-core ADR-0005, amended 2026-11-12). */
+const SEVERITY_WORDS = { error: 'error', warn: 'warning', info: 'note' } satisfies Record<Exclude<Severity, 'off'>, string>;
+
 export function formatJson(
   result: AnalysisResult,
-  options: { escalated?: ReadonlySet<AnyRuleId>; baseline?: ReporterOptions['baseline'] } = {},
+  options: { escalated?: ReadonlySet<AnyRuleId>; baseline?: ReporterOptions['baseline']; toolVersion?: string | undefined } = {},
 ): string {
   const escalated = options.escalated ?? EMPTY_RULES;
   return `${JSON.stringify(
     {
-      version: 1,
+      ...jsonEnvelope('check', options.toolVersion),
       ok: result.ok && !ratchetFailed(options.baseline),
       strict: escalated.size > 0,
       // Always spreading would write `baseline: undefined`, which JSON.stringify
       // drops, so the test changes nothing but what the line says.
       ...(options.baseline === undefined ? {} : { baseline: options.baseline }),
-      summary: result.summary,
+      // `infos` is `notes` here, the family's word, in the place it held.
+      summary: Object.fromEntries(Object.entries(result.summary).map(([key, value]) => [key === 'infos' ? 'notes' : key, value])),
       files: result.files,
       // As spec-guard names a path it passes over; always present, as `suppressed` is.
       skipped: result.skipped ?? [],
@@ -892,9 +923,9 @@ export function formatJson(
         file: entry.at.file,
         line: entry.at.span.start.line,
       })),
-      diagnostics: result.diagnostics.map((diagnostic) => ({
+      findings: result.diagnostics.map((diagnostic) => ({
         rule: diagnostic.rule,
-        severity: diagnostic.severity,
+        severity: SEVERITY_WORDS[diagnostic.severity],
         // True when this finding is only an error because of --strict.
         escalated: escalated.has(diagnostic.rule),
         message: diagnostic.message,
@@ -984,7 +1015,7 @@ export function formatGraph(graph: SpecGraph, format: GraphFormat, options: Grap
     case 'json':
       return `${JSON.stringify(
         {
-          version: 1,
+          ...jsonEnvelope('graph', options.generator?.version),
           // `generator: undefined` is dropped by JSON.stringify, so the test
           // decides nothing the file shows.
           ...(options.generator !== undefined && { generator: options.generator }),

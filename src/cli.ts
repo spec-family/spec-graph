@@ -43,6 +43,7 @@ import {
   formatMarkdown,
   formatReport,
   formatSarif,
+  jsonEnvelope,
   shouldUseAscii,
   shouldUseColor,
   type GraphFormat,
@@ -1403,7 +1404,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
       const matches = union(result.graph, queries);
       // renderMatches asks only whether this is 'json', so the other word is a
       // name for the reader and emptying it changes nothing.
-      out(renderMatches(matches, options.format === 'json' ? 'json' : 'human', result.graph.nodes.size));
+      out(renderMatches(matches, options.format === 'json' ? 'json' : 'human', result.graph.nodes.size, await readVersion()));
       return matches.length > 0 ? EXIT_OK : EXIT_FAILED;
     }
 
@@ -1475,7 +1476,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
         const recorded = { file: options.recordBaseline, findings: result.diagnostics.length, entries };
         out(
           options.format === 'json'
-            ? `${JSON.stringify({ version: 1, recorded }, null, 2)}\n`
+            ? `${JSON.stringify({ ...jsonEnvelope('check', await readVersion()), recorded }, null, 2)}\n`
             : `recorded ${count(recorded.findings, 'finding')} as ${count(entries, 'entry', 'entries')} in ${recorded.file}\n`,
         );
         return EXIT_OK;
@@ -1556,7 +1557,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
             : options.format === 'github'
               ? formatGithub(reported, { escalated })
               : options.format === 'json'
-                ? formatJson(reported, { escalated, baseline: note })
+                ? formatJson(reported, { escalated, baseline: note, toolVersion: await readVersion() })
                 : options.format === 'markdown'
                   ? formatMarkdown(reported, reporterOptions)
                   : `${formatReport(reported, { color, ascii, ...reporterOptions })}\n`,
@@ -1750,11 +1751,11 @@ function renderRules(
   return `${lines.join('\n')}\n`;
 }
 
-function renderMatches(matches: readonly Match[], format: 'human' | 'json', total: number): string {
+function renderMatches(matches: readonly Match[], format: 'human' | 'json', total: number, toolVersion: string): string {
   if (format === 'json') {
     return `${JSON.stringify(
       {
-        version: 1,
+        ...jsonEnvelope('query', toolVersion),
         count: matches.length,
         matches: matches.map((match) => ({
           nodes: match.nodes.map((node) => nodeSummary(node)),
@@ -1853,7 +1854,7 @@ async function runDiff(
   }
   const [before, after] = sides as [GraphExport, GraphExport];
   const diff = diffExports(before, after);
-  out(format === 'json' ? formatDiffJson(diff) : format === 'markdown' ? formatDiffMarkdown(diff) : formatDiffText(diff));
+  out(format === 'json' ? formatDiffJson(diff, await readVersion()) : format === 'markdown' ? formatDiffMarkdown(diff) : formatDiffText(diff));
   return EXIT_OK;
 }
 

@@ -13,6 +13,26 @@ records.
 
 ## Unreleased
 
+### Breaking
+
+- **Every JSON document opens with the family's envelope, and the check
+  report takes the family's names** (spec-core ADR-0005, amended
+  2026-11-12). `check --format json`, `query --format json`, `graph
+  --graph-format json`, `diff --format json` and `--record-baseline
+  --format json` write `tool`, `toolVersion`, `schemaVersion` and
+  `command` first, and no longer write `version`. Each `schemaVersion` is 2.
+  In the check report, `diagnostics` is `findings`, a severity is `error`,
+  `warning` or `note` where it was `error`, `warn` or `info`, and
+  `summary.infos` is `summary.notes`. The family added the envelope beside
+  the old fields in round 29 and removed them in round 30; spec-graph skipped
+  the additive step, so the envelope and the removals ship together, in this
+  release. `diff` reads an export at `schemaVersion` 2 and at the `version` 1
+  before it. The baseline file keeps its `version`, and a configuration
+  still takes `warn` and `info` beside `warning` and `note`.
+  Upgrading: a script that reads the JSON reads `findings` for
+  `diagnostics`, `summary.notes` for `summary.infos`, `warning` and `note`
+  for `warn` and `info`, and `schemaVersion` for `version`.
+
 ### Added
 
 - **A register row can name the release it must be closed before, and

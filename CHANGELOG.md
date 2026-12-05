@@ -109,6 +109,15 @@ records.
 
 ### Fixed
 
+- **A document set aside, `deferred` or `postponed`, no longer reports its
+  open items as `orphaned-obligation`** (ADR-0003, amended 2026-12-06). A
+  brief deferred to a later round, with unticked items it keeps on purpose,
+  reported "retired document still holds N open obligations". Its work is
+  paused, not dropped. It is still retired otherwise: an item handed to it
+  is a ghost handover, as before, and a status that another retirement word
+  reads, such as `Deferred, superseded by ADR-0009`, still reports.
+  Only reports less. Upgrading: nothing to do.
+
 - **An empty anchor is the top of the document.** `[Back to top](#)` and
   `[x](b.md#)` were each `broken-reference`, "points at an anchor that
   does not exist"; in HTML and on GitHub `#` is the top of the page, and

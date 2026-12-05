@@ -102,6 +102,24 @@ was there for the Chinese markers. An English marker after a Chinese
 question, `是否分片？**Resolved:** 不分片`, is now missed, the direction
 ADR-0006 prefers.
 
+*Amended 2026-12-06.* **A document set aside, `deferred` or `postponed`,
+holds its open items without orphaning them.** Both words stay in the
+retired row of the lifecycle table, as spec-core's ADR-0005 (amended
+2026-11-12) has the family read them: such a document takes no new work, so
+an item handed to it is still a ghost handover, and a live document resting
+on it still rests on something retired. What it already holds is another
+matter. A brief deferred to a later round keeps its unticked invariants on
+purpose, to be taken up when the round comes, and `orphaned-obligation`
+asked for each to be moved to a live document or closed, which is the work
+the author chose not to do yet. Only that rule changes, and only for a
+status read by one of the two words (`isSetAside` in `src/lifecycle.ts`): a
+status that a retirement word earlier in the table reads, `Deferred,
+superseded by ADR-0009`, is superseded, and a document that only a retiring
+directory retires is not set aside whatever its status says. The set stays
+these two words. `on hold`, `paused` and `parked` are no status word of
+the table, so a document that says one is read as saying none and no rule
+fires on it; adding one would first make it retire, a decision of its own.
+
 ## Open Questions
 
 - [ ] Should `narrowed` items carry the *remaining* scope as structured data

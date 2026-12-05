@@ -19,7 +19,7 @@ import { isNegation, negationRefusal } from './config.js';
 import { dirnamePosix, toPosix } from './paths.js';
 import { resolveCorpus, type ResolvedCorpus } from './resolve.js';
 import type { ProjectRule } from './project-rules.js';
-import { createRegisterCheck, summariseRegisters, type RegisterCheck, type RegisterSummary } from './registers.js';
+import { createRegisterCheck, formatVersion, summariseRegisters, type RegisterCheck, type RegisterSummary, type Version } from './registers.js';
 import { holdsToCommits, runRules, type Manifest, type OrientationCheck, type ProtocolCheck, type RuleOptions } from './rules.js';
 import { readHistory } from './git.js';
 import { dispositionOfStateWord, KNOWN_STATE_WORDS } from './state.js';
@@ -84,6 +84,8 @@ export interface AnalyseOptions {
   readonly gitRef?: string | undefined;
   /** Registers held to a status vocabulary. See ADR-0027. */
   readonly registers?: RegistersConfig | undefined;
+  /** The release `check --release` gates the registers' open rows on (ADR-0032). */
+  readonly release?: Version | null | undefined;
   /** Where measurement protocols are written, and what each must say. See ADR-0028. */
   readonly protocols?: ProtocolsConfig | undefined;
   /** The documents that orient a reader, held to the paths they name. See ADR-0029. */
@@ -106,6 +108,8 @@ export interface AnalysisResult {
   readonly ok: boolean;
   /** Each configured register's rows by status, and the open ones; absent where none is configured (ADR-0027). */
   readonly registers?: readonly RegisterSummary[] | undefined;
+  /** The release a `check --release` run gated, as `1.2.0` (ADR-0032). */
+  readonly release?: string | undefined;
   /** Each file the patterns name that was not read, with why: over `maxFileSize`. A run reading from disk always gives it. */
   readonly skipped?: readonly SkippedFile[] | undefined;
   /** The size in bytes above which a file is not read. A run reading from disk always gives it. */
@@ -146,7 +150,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
     claimsIn: createClaimReader(options.claims),
     isChecklist: createPathMatcher(options.checklists),
     isLedger: createPathMatcher(options.ledgers),
-    registers: createRegisterCheck(options.registers),
+    registers: createRegisterCheck(options.registers, options.release ?? null),
     protocols: createProtocolCheck(options.protocols),
     orientation: createOrientationCheck(options.orientation),
   };
@@ -430,6 +434,7 @@ function finish(
     summary,
     ok: counts.error === 0,
     ...(registers === undefined ? {} : { registers: summariseRegisters(corpus, registers) }),
+    ...(registers?.release ? { release: formatVersion(registers.release) } : {}),
     skipped: oversized.map((file): SkippedFile => ({ path: file.path, reason: 'size', bytes: file.size })),
     maxFileSize,
   };

@@ -517,8 +517,14 @@ function readRegisters(value: unknown, source: string, problems: string[]): Regi
   if (asksResolution && resolution === undefined) {
     problems.push(`${source}: a status in "registers.statuses" needs a resolution, and "registers.resolution" names no column to read it in`);
   }
+  const untargeted = value['untargeted'];
+  // One value, so that an open row with no target blocks only what the
+  // configuration said it blocks (ADR-0032).
+  if (untargeted !== undefined && untargeted !== 'major') {
+    problems.push(`${source}: "registers.untargeted" must be "major", for an open row with no release target to block the next major release`);
+  }
   for (const key of Object.keys(value)) {
-    if (key !== 'files' && key !== 'resolution' && key !== 'statuses') problems.push(`${source}: unknown key "registers.${key}"`);
+    if (key !== 'files' && key !== 'resolution' && key !== 'statuses' && key !== 'untargeted') problems.push(`${source}: unknown key "registers.${key}"`);
   }
   if (problems.length !== before) return null;
   return {
@@ -527,6 +533,7 @@ function readRegisters(value: unknown, source: string, problems: string[]): Regi
     // Each status was read above: an object, its `closes` a boolean, its
     // `needs` some of the three.
     statuses: statuses as RegistersConfig['statuses'],
+    ...(untargeted === 'major' ? { untargeted } : {}),
   };
 }
 

@@ -13,6 +13,23 @@ records.
 
 ## Unreleased
 
+### Added
+
+- **A register row can name the release it must be closed before, and
+  `check --release` gates that release.** A status cell may carry
+  `(before vX.Y.Z)`: `decided (before v0.6.0)` is still `decided`.
+  `spec-graph check --release 0.6.0` reports `unmet-release-target`, an
+  error, for every open row of a configured register whose target is that
+  release or an earlier one, by semver; `"registers": { "untargeted":
+  "major" }` holds each open row with no target to the next major release.
+  An ordinary `check` never fails on a target, and prints one line per
+  target with the rows it still waits on. A parenthesis that opens with
+  `before` and is not a target is `malformed-release-target`, a warning.
+  The JSON gains `target` on an open row, `targets` and `untargeted` on a
+  register, and `release` on a `--release` run; no field changes
+  (ADR-0032). Upgrading: nothing to do; a status cell that already holds
+  `(before ...)` in another spelling is now a warning.
+
 ### Changed
 
 - **A status label may open a bullet list item, as MADR 2 writes it.**

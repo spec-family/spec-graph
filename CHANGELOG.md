@@ -15,6 +15,18 @@ records.
 
 ### Added
 
+- **`"idScope": "directory"` reads an id as its directory's**, as a
+  documentation site does (ADR-0033). An id from front matter or a file's
+  name becomes `docs/auth/provider` for `id: provider` in `docs/auth/`, so pages
+  that share an id across folders all reach the graph instead of all but one
+  being left out. A family's number and a `@spec-node` id stay the
+  repository's; the old id stays an alias, resolving where it is unique and
+  `ambiguous-reference` where it is not. A link written as a path is now
+  looked for as an id before its last segment, so `docs/auth/provider`
+  reaches its page. The default, `"repository"`, changes nothing.
+  Upgrading: setting the key changes the ids a baseline names; record it
+  again.
+
 - **A register row can name the release it must be closed before, and
   `check --release` gates that release.** A status cell may carry
   `(before vX.Y.Z)`: `decided (before v0.6.0)` is still `decided`.

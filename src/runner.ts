@@ -71,6 +71,8 @@ export interface AnalyseOptions {
    * declares no status, for a format whose status nobody maintains (ADR-0002).
    */
   readonly ignoreStatus?: boolean | readonly string[] | undefined;
+  /** Whose an id is that is no family's number: the repository's, or its file's directory's (ADR-0033). */
+  readonly idScope?: 'repository' | 'directory' | undefined;
   readonly severities?: Partial<Record<AnyRuleId, Severity>> | undefined;
   /** Conventions the repository wrote for itself. See ADR-0016. */
   readonly projectRules?: readonly ProjectRule[] | undefined;
@@ -158,6 +160,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
     ...checks,
     isRecord: createHistoryMatcher(options.historyPatterns),
     isStatusUnread: createStatusFilter(options.ignoreStatus),
+    idScope: options.idScope,
   });
   // git is run only where a checked document names a commit (ADR-0025).
   const history = commitsToCheck(extracted, checks).length > 0 ? await readHistory(root, options.gitRef ?? 'HEAD') : undefined;
@@ -210,6 +213,8 @@ export interface AnalyseSourcesOptions extends RuleOptions {
   readonly isRecord?: ((path: string) => boolean) | undefined;
   /** Whether a path's own status is not read, by `ignoreStatus` (ADR-0002). */
   readonly isStatusUnread?: ((path: string) => boolean) | undefined;
+  /** Whose an id is that is no family's number: the repository's, or its file's directory's (ADR-0033). */
+  readonly idScope?: 'repository' | 'directory' | undefined;
   /** The labels of the claims a path holds, with what each means, or nothing where it holds none. */
   readonly claimsIn?: ((path: string) => ReadonlyMap<string, Disposition> | undefined) | undefined;
 }
@@ -355,6 +360,7 @@ function extractSources(sources: readonly Source[], options: AnalyseSourcesOptio
         text: source.text,
         record: options.isRecord?.(source.path) === true,
         statusUnread: options.isStatusUnread?.(source.path) === true,
+        directoryIds: options.idScope === 'directory',
         claims: options.claimsIn?.(source.path),
         ledger: options.isLedger?.(source.path) === true,
         protocols: options.protocols?.holds(source.path) === true ? { heading: options.protocols.heading, result: options.protocols.result } : undefined,

@@ -11,6 +11,7 @@ command. spec-graph reads the first of `.spec-graph.json`,
   "ignoreFamilies": ["RFC"],
   "historyPatterns": ["**/JOURNAL_*.md"],
   "ignoreStatus": ["specs/**/spec.md"],
+  "idScope": "directory",
   "baseline": ".spec-graph-baseline.json",
   "ratchet": true,
   "severities": { "self-reference": "off" },
@@ -82,6 +83,18 @@ every status. An empty list is refused, as spec-guard refuses it, and so is
 `.`, `./` and a pattern that starts with `!`, which neither tool takes in
 this key, and anything but `true`, `false` or patterns. spec-guard reads the same key with
 the same meaning ([lifecycle](lifecycle.md#a-status-nobody-maintains)).
+
+`idScope` has no flag. Under `"directory"`, an id read from front matter or
+from a file's name is its directory's, as a documentation site such as
+Docusaurus reads a page's: `id: provider` in `docs/auth/provider.md` is
+`docs/auth/provider`, so two folders' `provider` pages, or their `intro.md`,
+are two documents and neither is left out. A family's number, `ADR-0007`,
+and an id a `@spec-node` directive declares stay the repository's, and a
+file at the root keeps its id. The id a page had is kept as an alias: a
+citation of `provider` resolves where one page declares it and is
+`ambiguous-reference` where two do. `"repository"`, the default, reads
+every id as before. Setting it changes the ids a baseline names, so record
+the baseline again (ADR-0033).
 
 `maxRelated` has no flag. It caps how many related locations one finding lists
 — the lines under it in the terminal, `related` in JSON, `relatedLocations` in

@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
 ---
 
@@ -54,7 +54,10 @@ the id of its file's directory: the directory, a `/` and the id.**
 - **The id it had is kept as an alias.** A citation written `provider`
   resolves where one page declares it, and is `ambiguous-reference` where two
   do, as any alias two documents share is now. A link by path resolves as it
-  did, since a file answers to its path in either scope.
+  did, since a file answers to its path in either scope, and a link written
+  as the new id, `docs/b/provider`, reaches its page: a target written as a
+  path is looked for as an id before its last segment is, which named every
+  page that shares it.
 - **The default is `"repository"`**, the reading of every earlier version,
   and any other value is a configuration problem. A run without the key reads
   every id as it did.

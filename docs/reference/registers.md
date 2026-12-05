@@ -105,7 +105,9 @@ A row can name the release it must be closed before, in its status cell:
 - A parenthesis that opens with `before` and is not one, `(before 0.7)`,
   `(before v1.0.0-rc.1)`, or a second target in one cell, is
   `malformed-release-target`, a warning. A malformed target is no target.
-  The syntax is fixed; no configuration changes it.
+  The syntax is fixed; no configuration changes it. Under `--release` it is
+  an error whatever `strict` and `severities` say, on any row, open or
+  closed: the release it names cannot be read.
 - `spec-graph check --release 0.6.0` (or `v0.6.0`) gates a release: every
   open row whose target is that release or an earlier one, by semver, is
   `unmet-release-target`, an error. An ordinary `check` never reports it,
@@ -118,6 +120,9 @@ A row can name the release it must be closed before, in its status cell:
 - `"untargeted": "major"` in `registers` makes each open row with no target
   block the next major release, `X.0.0` with `X` at least 1. A 0.x release
   is never a major one. An ordinary `check` lists those rows too.
+- A `--release` run holds no baseline over either release finding: a
+  warning a plain `check` recorded is still reported there. The entry is
+  still spent, so `--ratchet` does not call it stale.
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside
   `--record-baseline`.

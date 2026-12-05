@@ -11,7 +11,7 @@
 import { createGlobMatcher } from './glob.js';
 import type { ResolvedCorpus } from './resolve.js';
 import { isEmptyCell } from './sections.js';
-import type { DocumentNode, RegisterNeed, RegistersConfig } from './types.js';
+import type { AnyRuleId, DocumentNode, RegisterNeed, RegistersConfig, RuleId, Severity } from './types.js';
 
 export type { RegisterNeed } from './types.js';
 
@@ -98,6 +98,21 @@ export const formatVersion = (version: Version): string => `${version.major}.${v
 export function compareVersions(a: Version, b: Version): number {
   return a.major - b.major || a.minor - b.minor || a.patch - b.patch;
 }
+
+/**
+ * The findings that decide a `check --release` run, which no baseline holds
+ * there: a warning a plain check recorded must not let a tag pass
+ * (ADR-0032, amended 2026-12-05).
+ */
+export const RELEASE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(['unmet-release-target', 'malformed-release-target']);
+
+/**
+ * The severities a `check --release` run sets before strict and the
+ * configuration are read: the release a malformed target names cannot be
+ * read, so it fails the run whatever its row's status. Only a `--rule` typed
+ * for that run says otherwise (ADR-0032, amended 2026-12-05).
+ */
+export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = { 'malformed-release-target': 'error' };
 
 /** A release that is a major one: `X.0.0` with `X` at least 1. A 0.x release never is. */
 export const isMajor = (version: Version): boolean => version.major >= 1 && version.minor === 0 && version.patch === 0;

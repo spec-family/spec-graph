@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { applyBaseline, formatBaseline, parseBaseline } from '../src/baseline.js';
 import { EXIT_ERROR, EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
 import { parseConfig } from '../src/config.js';
-import { compareVersions, createRegisterCheck, isMajor, parseRelease, releaseTargetOf, summariseRegisters, type Version } from '../src/registers.js';
+import { compareVersions, createRegisterCheck, isMajor, parseRelease, RELEASE_RULES, releaseTargetOf, summariseRegisters, type Version } from '../src/registers.js';
 import { formatJson, formatReport } from '../src/report.js';
 import { analyseSources } from '../src/runner.js';
 import type { RegistersConfig } from '../src/types.js';
@@ -190,6 +191,73 @@ describe('malformed-release-target', () => {
   it('is not read in a register nobody configured', () => {
     const { diagnostics } = analyseSources([{ path: 'review.md', text: register('| `refund-fee` | Fees. | open (before v0.7) |') }]);
     expect(diagnostics.map((d) => d.rule)).toEqual([]);
+  });
+});
+
+describe('a release run', () => {
+  const lines = ['| `refund-done` | Done. | done (before v1.0) |', '| `refund-limit` | Over. | decided (before v0.6.0) |'];
+  const rows = register(...lines);
+  // A finding of another rule, which a baseline still holds in a release run.
+  const withOdd = register(...lines, '| `refund-odd` | Odd. | weird |');
+
+  it('holds no baseline over a release finding, and spends its entry all the same', () => {
+    const { graph, diagnostics } = analysed(withOdd, '0.6.0');
+    const recorded = parseBaseline(formatBaseline(graph, diagnostics), 'debt.json').baseline;
+    const rules = (kept: readonly { rule: string }[]) => kept.map((d) => d.rule);
+    expect(rules(diagnostics)).toEqual(['unmet-release-target', 'unknown-register-status', 'malformed-release-target']);
+
+    const plain = applyBaseline(graph, diagnostics, recorded);
+    expect([rules(plain.kept), plain.suppressed, plain.stale]).toEqual([[], 3, []]);
+
+    const release = applyBaseline(graph, diagnostics, recorded, (d) => RELEASE_RULES.has(d.rule));
+    expect([rules(release.kept), release.suppressed, release.stale]).toEqual([['unmet-release-target', 'malformed-release-target'], 1, []]);
+  });
+
+  it('fails on a malformed target on any row, whatever strict, the configuration and a baseline say, and only a --rule for the run lowers it', async () => {
+    const { mkdir, rm, writeFile } = await import('node:fs/promises');
+    const root = `tests/fixtures/.tmp/release-run-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(root, { recursive: true });
+      const configure = (extra: object) => writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: CONFIG, ...extra }));
+      await configure({});
+      await writeFile(`${root}/review.md`, rows);
+      const run = async (...argv: string[]): Promise<{ code: number; out: string }> => {
+        let out = '';
+        const code = await main({ argv, cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1', SPEC_GRAPH_ASCII: '1' }, isTTY: false });
+        return { code, out };
+      };
+      const reported = async (...argv: string[]): Promise<[number, string[]]> => {
+        const { code, out } = await run(...argv, '--format', 'json');
+        return [code, JSON.parse(out).diagnostics.map((d: { rule: string; severity: string }) => `${d.rule} ${d.severity}`)];
+      };
+
+      // The closed row's malformed target is a warning on a plain run, and
+      // fails a release that no open row blocks.
+      expect(await reported('check')).toEqual([EXIT_OK, ['malformed-release-target warn']]);
+      expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
+      expect((await run('check', '--release', '0.5.0', '--rule', 'malformed-release-target=warn')).code).toBe(EXIT_OK);
+      await configure({ severities: { 'malformed-release-target': 'off' } });
+      expect(await reported('check')).toEqual([EXIT_OK, []]);
+      expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
+      await configure({ strict: true });
+      expect(await reported('check', '--release', '0.5.0', '--rule', 'malformed-release-target=warn')).toEqual([EXIT_OK, ['malformed-release-target warn']]);
+      expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
+
+      // A plain check's findings, recorded, pass a plain check and not a
+      // release, where every other rule still reads the baseline.
+      await configure({});
+      await writeFile(`${root}/review.md`, withOdd);
+      expect((await run('check', '--record-baseline', 'debt.json')).code).toBe(EXIT_OK);
+      expect(await reported('check', '--baseline', 'debt.json', '--ratchet')).toEqual([EXIT_OK, []]);
+      expect(await reported('check', '--release', '0.5.0', '--baseline', 'debt.json', '--ratchet')).toEqual([EXIT_FAILED, ['malformed-release-target error']]);
+      const lowered = await run('check', '--release', '0.5.0', '--baseline', 'debt.json', '--ratchet', '--rule', 'malformed-release-target=warn');
+      expect(lowered.code).toBe(EXIT_OK);
+      expect(lowered.out).toContain('1 accepted by debt.json');
+      expect(lowered.out).not.toContain('no longer');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

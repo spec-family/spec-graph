@@ -58,9 +58,11 @@ describe('"idScope": "directory"', () => {
       'specs/001-login/spec.md': page(null, 'Login'),
       'overview.md': page('overview', 'Overview'),
       'text/0001-first.md': page(null, 'First'),
+      // A family's directory, and no number: the id is the directory's.
+      'docs/adr/notes.md': page(null, 'Notes'),
       'docs/notes/review.md': ['# Review', '', '| Key | Problem | Status |', '| :--- | :--- | :--- |', '| `refund-limit` | Over. | open |', ''].join('\n'),
     };
-    expect(ids(analysed(files, 'directory'))).toEqual(['ADR-0007', 'ADR-0012', 'checkout', 'docs/notes/front', 'specs/001-login/spec', 'overview', 'text/0001-first', 'docs/notes/review', 'refund-limit']);
+    expect(ids(analysed(files, 'directory'))).toEqual(['ADR-0007', 'ADR-0012', 'checkout', 'docs/notes/front', 'specs/001-login/spec', 'overview', 'text/0001-first', 'docs/adr/notes', 'docs/notes/review', 'refund-limit']);
   });
 
   it('keeps the id a page had as an alias, which resolves where one page has it, and reaches a page by its new id', () => {

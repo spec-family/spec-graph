@@ -319,6 +319,8 @@ export interface RegistersConfig {
   /** The header of the column a resolution is written in. */
   readonly resolution?: string | undefined;
   readonly statuses: Readonly<Record<string, { readonly closes?: boolean | undefined; readonly needs?: readonly RegisterNeed[] | undefined }>>;
+  /** `"major"`: an open row with no release target blocks the next major release (ADR-0032). */
+  readonly untargeted?: 'major' | undefined;
 }
 
 /**
@@ -577,6 +579,8 @@ export type RuleId =
   | 'duplicate-key'
   | 'unknown-register-status'
   | 'incomplete-register-row'
+  | 'malformed-release-target'
+  | 'unmet-release-target'
   | 'incomplete-protocol'
   | 'undated-result'
   | 'target-without-protocol'

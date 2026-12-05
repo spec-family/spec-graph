@@ -90,3 +90,4 @@ Thirty-one ADRs, which `spec-graph` validates on every CI run:
 - [ADR-0029 — An orientation document names what exists](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0029-an-orientation-document-names-what-exists.md)
 - [ADR-0030 — A template's file name names nothing](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0030-a-templates-file-name-names-nothing.md)
 - [ADR-0031 — Spec-driven-development layouts are read as written](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0031-sdd-layouts-are-read-as-written.md)
+- [ADR-0032 — A register row can name the release it blocks](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0032-a-row-can-name-the-release-it-blocks.md)

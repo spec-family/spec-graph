@@ -122,7 +122,7 @@ follows `npx --no-install @spec-family/` at a prompt.
 | `stale-premise` | error | A live document resting on a decision that was retired or obviated |
 | `broken-reference` | error | A citation naming a document or anchor that does not exist |
 | `circular-delegation` | error | Obligations in a cycle, so none can ever land, or supersessions in a cycle - not a loop that takes one of each to close, such as a superseded document handing its question to what replaced it |
-| `orphaned-obligation` | error | A retired or frozen document still holding open work - not a question it delegated to a document still taking work |
+| `orphaned-obligation` | error | A retired or frozen document still holding open work - not a question it delegated to a document still taking work, nor a document set aside as `deferred` or `postponed` |
 | `live-supersession` | error | A superseded document still presenting itself as current |
 | `reference-outside-corpus` | warn | A citation naming a real document the include patterns did not reach |
 | `ambiguous-reference` | warn | A citation matching more than one document |

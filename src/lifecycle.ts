@@ -248,8 +248,33 @@ export function normaliseStatus(raw: string): string {
  * eliminate.
  */
 export function phaseOf(raw: string | null | undefined): Phase {
-  if (raw === null || raw === undefined) return 'unknown';
-  if (isTemplateChoice(raw)) return 'unknown';
+  return readingOf(raw)?.[0] ?? 'unknown';
+}
+
+/**
+ * The words that set a document aside rather than end it: its work is
+ * paused, not dropped (ADR-0003, amended 2026-12-06). A document that says
+ * one is retired, and takes no new work, but its open items are not
+ * orphaned. Only these two: `on hold` and `paused` are no status word here,
+ * and a document that says one is read as saying none. The set takes
+ * `undefined`, what a status no word of the table reads is read by, and
+ * holds none.
+ */
+const SET_ASIDE: ReadonlySet<string | undefined> = new Set(['postponed', 'deferred']);
+
+/**
+ * Whether a status sets its document aside: the word it is read by is one of
+ * `SET_ASIDE`. `Deferred, superseded by ADR-0009` is not: `superseded` comes
+ * earlier in the table, and reads it.
+ */
+export function isSetAside(raw: string | null | undefined): boolean {
+  return SET_ASIDE.has(readingOf(raw)?.[1]);
+}
+
+/** The phase a status is read as, and the word of the table it is read by. */
+function readingOf(raw: string | null | undefined): readonly [Phase, string] | null {
+  if (raw === null || raw === undefined) return null;
+  if (isTemplateChoice(raw)) return null;
   const text = normaliseStatus(raw);
   const tokens = text.split(' ');
   // A read before the first token is undefined, and the `''` that stands in
@@ -263,13 +288,13 @@ export function phaseOf(raw: string | null | undefined): Phase {
   for (const [phase, terms] of VOCABULARY) {
     for (const term of terms) {
       if (term.includes('-')) {
-        if (hyphenated.includes(term)) return phase;
+        if (hyphenated.includes(term)) return [phase, term];
       } else if (words.has(term)) {
-        return phase;
+        return [phase, term];
       }
     }
   }
-  return 'unknown';
+  return null;
 }
 
 /**

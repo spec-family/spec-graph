@@ -21,7 +21,7 @@
  */
 
 import { buildGraph, OBLIGATION_EDGES, type SpecGraph } from './graph.js';
-import { receptivityOf } from './lifecycle.js';
+import { isSetAside, receptivityOf } from './lifecycle.js';
 import { dirnamePosix, joinPosix, normalisePosix, resolveFrom } from './paths.js';
 import { renderTemplate, type ProjectRule } from './project-rules.js';
 import { execute, parseQuery, type QuerySpec } from './select.js';
@@ -752,6 +752,11 @@ function cycleEdges(graph: SpecGraph, component: readonly string[], kinds: reado
 function orphanedObligations(graph: SpecGraph, emit: Emit): void {
   for (const document of graph.documents) {
     if (document.phase !== 'retired' && document.phase !== 'frozen') continue;
+    // Set aside, `deferred` or `postponed`, its work is paused rather than
+    // dropped, and waits in it to be taken up (ADR-0003, amended 2026-12-06).
+    // A status read as set aside is read as retired, so a frozen document
+    // never says one; only the status is asked, not the directory.
+    if (isSetAside(document.rawStatus)) continue;
     const open = graph.itemsOf(document.id).filter((item) => item.openness !== 'closed' && !handedOn(graph, item.id));
     if (open.length === 0) continue;
 

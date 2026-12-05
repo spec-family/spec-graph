@@ -193,9 +193,9 @@ describe('a status', () => {
     expect(covered(text, document.statusAt)).toBe('Accepted');
   });
 
-  it('is the first entry of a status history kept as a list, without its bullet', () => {
+  it('is the last entry of a status history kept as a list, without its bullet (ADR-0002, amended 2026-12-05)', () => {
     for (const bullet of ['-', '*', '+', '-  ']) {
-      const text = `# A\n\n## Status\n\n${bullet} Accepted (2026-03-01)\n- Proposed (2026-02-01)\n`;
+      const text = `# A\n\n## Status\n\n${bullet} Proposed (2026-02-01)\n${bullet} Accepted (2026-03-01)\n`;
       const { document } = extract('docs/adr/0001-a.md', text);
       expect(document.rawStatus, bullet).toBe('Accepted (2026-03-01)');
       expect(covered(text, document.statusAt), bullet).toBe('Accepted (2026-03-01)');

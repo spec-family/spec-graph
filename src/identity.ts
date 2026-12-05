@@ -130,6 +130,12 @@ export interface IdentityInput {
    * ADR-0042, and so did the file.
    */
   readonly includePathAliases?: boolean | undefined;
+  /**
+   * Whether an id that is no family's number is its file's directory's, under
+   * `"idScope": "directory"` (ADR-0033). The id it would have had is kept as
+   * an alias, so a citation of it resolves where one document declares it.
+   */
+  readonly directoryScoped?: boolean | undefined;
 }
 
 /** An id has to be a name. Punctuation alone is what a bad parse leaves behind. */
@@ -253,6 +259,14 @@ export function identify(input: IdentityInput): DocumentIdentity {
     id = stripExtension(input.path);
   } else {
     id = stem.length > 0 ? stem : input.path;
+  }
+
+  // A family's number names one decision across the repository, and a
+  // template's path is already where it is.
+  const directory = dirnamePosix(input.path);
+  if (input.directoryScoped === true && !(numbered !== undefined && family !== null) && !templateNamed && directory !== '') {
+    // The id it had is the declared one or the file's stem, both aliases below.
+    id = `${directory}/${id}`;
   }
 
   add(id);

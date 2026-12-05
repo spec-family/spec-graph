@@ -577,6 +577,11 @@ function lookupExact(target: string, entry: ExtractedDocument, index: Index): re
     // whichever happened to be indexed last.
     const spelled = index.byPathAlias.get(resolved);
     if (spelled) return [...spelled];
+    // An id a directory holds, `docs/auth/provider` under `"idScope":
+    // "directory"`, is written as a path, and names its document before its
+    // last segment names every page that shares it (ADR-0033).
+    const byId = index.byId.get(normaliseRef(resolved));
+    if (byId) return [byId];
     // A path may still be spelled as an identifier in a nested folder layout.
     const stem = basenamePosix(resolved);
     const byStem = index.byAlias.get(normaliseRef(stem.replace(/\.[^.]+$/, '')));

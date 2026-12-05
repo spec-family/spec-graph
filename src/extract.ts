@@ -735,6 +735,12 @@ export interface ExtractInput {
    */
   readonly statusUnread?: boolean | undefined;
   /**
+   * An id that is no family's number, read from front matter or from the
+   * file's name, is its directory's: `docs/auth/provider` for `id: provider`
+   * in `docs/auth/`, under `"idScope": "directory"` (ADR-0033).
+   */
+  readonly directoryIds?: boolean | undefined;
+  /**
    * The labels of the claims this file holds, each with what it means for
    * work, where `claims.files` names the file; `undefined` everywhere else,
    * where no item is read as a claim (ADR-0024).
@@ -848,6 +854,9 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
     identify({
       path: input.path,
       declaredId,
+      // An id a directive declares says outright what the graph calls the
+      // document, and stays the repository's.
+      directoryScoped: input.directoryIds === true && (directive === null || attr(directive, 'id') === null),
       declaredAliases: [
         ...(directive ? attrList(directive, 'aliases') : []),
         ...valuesOf(byKey.get('aliases')),

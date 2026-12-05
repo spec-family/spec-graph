@@ -83,7 +83,10 @@ for itself: an `{#id}` a heading ends with, as kramdown, Pandoc and
 Docusaurus write it, an `id` on any HTML element, and a `name` on an `<a>`.
 One in code or a comment marks nothing. An anchor
 written percent-encoded, `#%E6%A6%82%E8%A6%81` for `## 概要`, is read
-decoded where it does not bind as written.
+decoded where it does not bind as written. An empty anchor,
+`[Back to top](#)` or `b.md#`, is the top of the document, as in HTML and
+on GitHub. A link whose destination is an ellipsis alone, `[NN](…)`, is one
+not written yet, and no reference.
 
 A word that numbers a part of a plan, a book or a release - `Phase`,
 `Stage`, `Sprint`, `Week`, `Part`, `Chapter` and `v` - names no family.

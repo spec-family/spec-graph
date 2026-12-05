@@ -255,6 +255,30 @@ writes, `* Status: accepted` under the title, is not read: spec-guard does
 not read it either, and spec-core's ADR-0005 says where a status is read
 for both.
 
+*Amended 2026-12-05.* **A list history is read to its end.** A section
+that holds only a list read its first entry unless a later one retired the
+document, so `- Proposed`, `- Accepted` was a draft: the history said the
+decision had been accepted, and spec-graph said it was not yet in force.
+spec-guard, aligning its reading with this one under spec-core's ADR-0005,
+would have withheld every such decision's rules.
+
+- **The last entry that names a status is the status**, where every line
+  of the section that opens a paragraph is a list entry. A line that
+  continues an entry is part of it, and an entry with no status word, `- see
+  the minutes`, is passed over.
+- **A retirement anywhere still wins**, as above.
+- **Prose beside the list** makes the section a paragraph, read from its
+  first line as before.
+- **It rests on one assumption: a history is written oldest first**, as
+  adr-tools and MADR append to it. A list written newest first, `- 2026-03-01:
+  Accepted` over `- 2026-01-15: Proposed`, reads as its oldest entry, a draft.
+  Nothing in a dated entry says which way a list runs, and reading the dates
+  to find out is a guess at formats nobody declared. The test suite pins
+  this, so it is a decision and not an accident.
+
+A section read this way reads a later status than it did, and none of
+JSON's fields or exit codes changes meaning.
+
 ## Open Questions
 
 - [ ] Should `frozen` and `retired` be distinguishable in the `receptivity`

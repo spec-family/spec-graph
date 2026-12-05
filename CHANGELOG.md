@@ -11,6 +11,17 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Changed
+
+- **A list history is read to its end** (ADR-0002, amended 2026-12-05). A
+  `## Status` section that holds only a list reads its last entry that names
+  a status, so `- Proposed`, `- Accepted` is accepted, where it was a draft. A
+  retirement anywhere still wins, and prose beside the list keeps the first
+  line. A history is read as written oldest first: a list written newest
+  first reads as its oldest entry.
+
 ## 0.26.0
 
 Every report says what a run read nothing in: the files it left out for a

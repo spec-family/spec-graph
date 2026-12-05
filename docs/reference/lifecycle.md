@@ -38,6 +38,11 @@ is retired, and superseded by ADR-0002. `The option deprecated in ADR-0002
 stays` under `Accepted` is not: only a paragraph or an entry that opens with
 the word retires the document.
 
+A section that holds only a list is a history read to its end: the last entry
+that names a status is the status, so `- Proposed`, `- Accepted` is accepted. A
+history is read as written oldest first, as adr-tools and MADR append to it,
+and a list written newest first reads as its oldest entry.
+
 Front matter is read as YAML reads it, and a value YAML would not read -
 `status: Superseded by ADR-9: see notes`, where a plain value cannot hold `: ` -
 is left out rather than guessed at. Every run says how many statuses, ids and

@@ -55,6 +55,28 @@ describe('a status section that is a history', () => {
     expect(await one('# A\n\n## Status\n\n* 2026-01-04 Accepted\n* 2026-03-02 Deprecated\n')).toBe('ADR-0001 retired "2026-03-02 Deprecated"');
   });
 
+  it('is read to its last entry that names a status, where the section holds only a list', async () => {
+    expect(await one('# A\n\n## Status\n\n- Proposed\n- Accepted\n')).toBe('ADR-0001 active "Accepted"');
+    expect(await one('# A\n\n## Status\n\n- Proposed\n- Accepted after\n  review\n- see the minutes\n')).toBe('ADR-0001 active "Accepted after"');
+    expect(await one('# A\n\n## Status\n\n- Proposed\n- Accepted\n\n## Context\n\nOne writer.\n')).toBe('ADR-0001 active "Accepted"');
+    expect(await one('# A\n\n## Status\n\n- Proposed\n- Accepted\n\n```text\nDraft\n```\n')).toBe('ADR-0001 active "Accepted"');
+    expect(await one('# A\n\n## Status\n\n- see the minutes\n- tbd\n')).toBe('ADR-0001 unknown "see the minutes"');
+  });
+
+  it('is its first line where the section holds prose beside the list', async () => {
+    expect(await one('# A\n\n## Status\n\nProposed\n\n- Accepted\n')).toBe('ADR-0001 draft "Proposed"');
+    expect(await one('# A\n\n## Status\n\n- Proposed\n- Accepted\n\nThe team agreed.\n')).toBe('ADR-0001 draft "Proposed"');
+  });
+
+  it('is read as written oldest first, so a list written newest first reads as its oldest entry', async () => {
+    // Pinned on purpose (ADR-0002, 2026-12-05): adr-tools and MADR append to
+    // a history, and nothing in a dated entry says which way a list runs.
+    expect(await one('# A\n\n## Status\n\n- 2026-03-01: Accepted\n- 2026-01-15: Proposed\n')).toBe('ADR-0001 draft "2026-01-15: Proposed"');
+    expect(await one('# A\n\n## Status\n\n- 2026-03-01: Superseded by ADR-0002\n- 2026-01-15: Accepted\n')).toBe(
+      'ADR-0001 retired "2026-03-01: Superseded by ADR-0002"',
+    );
+  });
+
   it('keeps a first line that retires it, over any later one', async () => {
     expect(await one('# A\n\n## Status\n\nAccepted, later superseded by ADR-0002\n\nSuperseded by ADR-0003\n')).toBe(
       'ADR-0001 retired "Accepted, later superseded by ADR-0002"',

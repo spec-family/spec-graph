@@ -41,10 +41,47 @@ permissions:
   contents: read
 
 jobs:
-  # The whole matrix, on the commit being published. CI on main cancels a run
-  # when a newer push arrives, so a tagged commit may never have finished one.
+  # Main's CI of the commit being published, read and not run again
+  # (ADR-0021, amended 2026-12-06): the run of the push to main that brought
+  # the commit, and no other. Every push to main runs the whole matrix, and
+  # no push there ends the run of the push before it, so every commit main
+  # was pushed to has a run of its own. A tag pushed before that run ends
+  # waits for it here. A run that failed or was cancelled, or none at all,
+  # fails this job, which says what to do.
   ci:
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    # The matrix's slowest leg took about a minute, and macOS's hosted
+    # runners are not always there at once (spec-core's ADR-0008, amended
+    # 2026-11-12): headroom for a queue, not a budget.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read # the runs of ci.yml for this commit
+    steps:
+      # Only a push to main counts. A run by hand can be started from any
+      # branch, and a pull request's run tests the pull request merged into
+      # its base, not this commit. A re-run of main's run keeps its place in the list and
+      # takes the re-run's conclusion, which is how a run a runner failed
+      # or a queue cancelled is given another.
+      - name: Wait for main's CI of this commit, and read how it ended
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=100"
+          while :; do
+            runs="$(gh api "$query" --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "main")]')"
+            passed="$(jq -r '[.[] | select(.conclusion == "success")][0].html_url // ""' <<< "$runs")"
+            if [ -n "$passed" ]; then
+              echo "Main's CI passed on $GITHUB_SHA: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$(jq '[.[] | select(.status != "completed")] | length' <<< "$runs")" = 0 ]; then
+              ended="$(jq -r 'map((.conclusion // "none") + " " + .html_url) | join("; ")' <<< "$runs")"
+              echo "::error::main's CI of $GITHUB_SHA did not pass (${ended:-no run of a push to main}). Re-run main's CI run for this commit (Actions, the run, Re-run jobs), then re-run this job. With no run at all, tag a commit main was pushed to."
+              exit 1
+            fi
+            sleep 60
+          done
 
   # Every mutant, on the commit being published, set beside the record of
   # those known (mutation.yml): nothing is packed from a commit with an

@@ -116,3 +116,50 @@ describe('this repository', () => {
     expect(releaseOf(`v${version}`, version, readFileSync('CHANGELOG.md', 'utf8'))).toMatchObject({ version });
   });
 });
+
+/**
+ * A workflow read as it is written here: blocks by indentation, two spaces a
+ * level, without comments or blank lines. A test compares a whole block, so a
+ * line this reading cannot follow fails that test and does not pass unread.
+ */
+const written = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((line) => line.replace(/(?:^|\s)#.*$/, '').trimEnd())
+    .filter((line) => line !== '');
+
+/** The lines under a key that stands at the margin of `lines`, with their two spaces taken off. */
+function under(lines: readonly string[], key: string): string[] {
+  const from = lines.findIndex((line) => line === `${key}:` || line.startsWith(`${key}: `));
+  if (from === -1) return [];
+  const block: string[] = [];
+  for (const line of lines.slice(from + 1)) {
+    if (!line.startsWith(' ')) break;
+    block.push(line.slice(2));
+  }
+  return block;
+}
+
+describe("the release's CI", () => {
+  const release = under(written(readFileSync('.github/workflows/release.yml', 'utf8')), 'jobs');
+  const ci = written(readFileSync('.github/workflows/ci.yml', 'utf8'));
+
+  it("is main's run of the commit it publishes, read and not run again, and only a push to main's (ADR-0021, amended 2026-12-06)", () => {
+    const job = under(release, 'ci');
+    expect(job.filter((line) => line.startsWith('uses:'))).toEqual([]);
+    // The one permission more than the workflow's: reading the runs.
+    expect(under(job, 'permissions')).toEqual(['contents: read', 'actions: read']);
+    const script = job.join('\n');
+    expect(script).toContain('actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main');
+    expect(script).toContain('select(.event == "push" and .head_branch == "main")');
+    // A run by hand is no run of main's, whatever commit it names.
+    expect(script).not.toContain('workflow_dispatch');
+    expect(script).toContain("Re-run main's CI run for this commit (Actions, the run, Re-run jobs), then re-run this job.");
+    expect(under(release, 'pack')[0]).toBe('needs: [ci, sweep]');
+  });
+
+  it('has a run of every commit main was pushed to: no push there ends the run of the one before, and nothing calls CI', () => {
+    expect(under(ci, 'on')).toEqual(['push:', '  branches: [main]', 'pull_request:', 'workflow_dispatch:']);
+    expect(under(ci, 'concurrency')).toEqual(['group: ci-${{ github.event.pull_request.number || github.sha }}', "cancel-in-progress: ${{ github.event_name == 'pull_request' }}"]);
+  });
+});

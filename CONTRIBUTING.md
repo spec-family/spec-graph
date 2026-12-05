@@ -278,9 +278,12 @@ Versions are published by CI from a tag, never from a workstation
    git push origin v<x.y.z>
    ```
 
-The release workflow runs the whole CI matrix again on that commit, and every
-mutant against `mutation-baseline.json` (`mutation.yml`), then packs,
-stages the version on npm with provenance, and creates the GitHub release with
+The release workflow waits for main's CI of that commit, the run of the push
+that brought it to main, and runs every mutant of it against
+`mutation-baseline.json` (`mutation.yml`). Where main's run failed on a runner
+or was cancelled, re-run it (Actions, the run, Re-run jobs), then re-run the
+release's `ci` job. Once both have passed it packs, stages the version on npm
+with provenance, and creates the GitHub release with
 the changelog section as its notes. Then a maintainer releases it with a second
 factor: `npm stage list @spec-family/spec-graph`, `npm stage view <id>`,
 `npm stage approve <id>`. A prerelease (`0.9.0-rc.1`) goes out under the

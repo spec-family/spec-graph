@@ -1,7 +1,13 @@
 {
   "source": "https://github.com/spec-family/spec-core",
-  "commit": "102cec9973dc8b8d5a2bceb45c00326eb69eb0e0",
+  "commit": "ff7a508053b70308afe668dbeef06a5a3293a1a6",
   "modules": {
+    "color": {
+      "files": {
+        "decide.ts": "sha256-3a0db55465e31ed472ee8909811ac6c3a7896db7c3828515a026e21375c0daec",
+        "index.ts": "sha256-6508b214133f88c26b73b86315a78765096ebe7921e7ec53fa38fca818d5ce70"
+      }
+    },
     "markdown": {
       "files": {
         "annotations.ts": "sha256-9fec80ccea1a19241a3dcd505d84a6332dd089dfbd094008eb3f2b266e8a3069",
@@ -31,9 +37,18 @@
       "files": {
         "automaton.ts": "sha256-219aafaa276fbbbbb3040fe78c8da14807d0bdc875e4d3dbe8bf41d117fe9a36",
         "charset.ts": "sha256-ff1f1efd7b99884c61b74cf7427883f0ad4a5744b8b45c8bc1aeb71590b54058",
-        "glob.ts": "sha256-8181d5e7d0e15d0be0015a19cab5d815c6caad2fa92327ccf41c158ac18ee9f0",
-        "index.ts": "sha256-c6987c90e77de8c32e7e6470bd6c5afddd51bcbc47ed5c5ee2abc9a584b3badf",
+        "glob.ts": "sha256-131c5eac0c2edb09420e013ff2869bec3bf75640623435462abdc327f5663d54",
+        "index.ts": "sha256-fc44a32bf2c73c567166e18e6b89219c3696c41607deda1de5614082e24843f7",
         "regex.ts": "sha256-cab69a112f23d5b37dd0f917f3d3a15ef9825fd2095d35850880523441e3df4e"
+      }
+    },
+    "report": {
+      "files": {
+        "github.ts": "sha256-d519bda78150e405cfb4caae19f2e7cc513961b7d1128c5e90972e37ee82bedb",
+        "gitlab.ts": "sha256-1a686a076191e9d091a896ba48d5207aadc67fc41c4af3e064cede197defc28a",
+        "index.ts": "sha256-0c84d7fb23441f4497fa9dcc6f851373f0d78646f797c075ce824243b0c057fb",
+        "level.ts": "sha256-4d39b3cebde53a2059c83c49d33cd34901b81c747f936f6a87ed50370b9308dd",
+        "sarif.ts": "sha256-464860490319ef109cd3e1cead6d66c90c732990804437e20ffea670466e6667"
       }
     },
     "text": {

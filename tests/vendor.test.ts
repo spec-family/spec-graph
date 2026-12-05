@@ -36,7 +36,7 @@ describe('the vendored spec-core', () => {
   });
 
   it('holds the modules spec-graph uses, and the ones they import', () => {
-    expect(Object.keys(record.modules).sort()).toEqual(['markdown', 'path', 'pattern', 'text']);
+    expect(Object.keys(record.modules).sort()).toEqual(['color', 'markdown', 'path', 'pattern', 'report', 'text']);
   });
 
   it("carries spec-core's licence, and the package ships it", () => {

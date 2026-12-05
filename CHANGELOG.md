@@ -69,6 +69,10 @@ records.
   retirement anywhere still wins, and prose beside the list keeps the first
   line. A history is read as written oldest first: a list written newest
   first reads as its oldest entry.
+  Upgrading: a history written newest first, which read as its newest
+  entry, now reads as its oldest; write it oldest first, or put the current
+  status on a line of its own above the list, inside the section, which is
+  then read from that line.
 
 ### Fixed
 

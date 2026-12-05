@@ -77,7 +77,7 @@ in its name: `adr-template.md`, `0000-template.md`, `template.md`.
 | Front matter, the first key present | `status`, `state`, `stage`, `lifecycle`, `phase`, `adr-status` |
 | A section, under the heading, with or without a colon | `Status`, `State`, `Stage`, `Lifecycle`, `Current status` |
 | A two-column table above the first `##`, in the cell right of the first key in the left column, the header row included; or a table of one row written across, in the cell under the key | `Status`, `State` |
-| A label opening a line above the first `##`, the first one, where none of the three above is written | `Status:`, `**Status**:`, `**Status:**` |
+| A label opening a line above the first `##`, or a bullet list item there, the first one, where none of the three above is written | `Status:`, `**Status**:`, `**Status:**`, `* Status: accepted` |
 | A directory, for a document that declares no status | `archive`, `archived`, `attic`, `deprecated`, `graveyard`, `historical`, `obsolete`, `rejected`, `retired`, `superseded`, `superceded`, `withdrawn` |
 
 The table is where many teams put a document's fields, `| Status | Accepted |`:
@@ -94,7 +94,8 @@ The table is where many teams put a document's fields, `| Status | Accepted |`:
   status: a legend or a register describes other things.
 
 The label is the line spec-guard reads, so the two tools agree on a document's
-status: not in a list, a quote, single emphasis, code or a comment, and not
+status: in a bullet list item as MADR 2 writes one, `* Status: accepted`, but
+not in an ordered list, a quote, single emphasis, code or a comment, and not
 without the colon. A value that opens with no letter, `Status: 2026-11-01
 accepted` or ``Status: `draft` ``, cannot be read, and the phase is unknown.
 See [ADR-0002](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0002-lifecycle-lattice.md), amended 2026-11-08.

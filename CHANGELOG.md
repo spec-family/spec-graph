@@ -51,7 +51,10 @@ records.
   repository's; the old id stays an alias, resolving where it is unique and
   `ambiguous-reference` where it is not. A link written as a path is now
   looked for as an id before its last segment, so `docs/auth/provider`
-  reaches its page. The default, `"repository"`, changes nothing.
+  reaches its page. That lookup holds under the default, `"repository"`,
+  too: a link whose resolved path is an id with a `/` in it, such as
+  `id: guides/setup`, reaches that document before the path's last segment
+  is tried. Nothing else changes under the default.
   Upgrading: setting the key changes the ids a baseline names; record it
   again.
 

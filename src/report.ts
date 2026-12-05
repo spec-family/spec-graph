@@ -252,6 +252,15 @@ export function formatReport(result: AnalysisResult, options: ReporterOptions = 
     if (options.verbose) {
       for (const row of register.open) lines.push(`    ${paint.location(`${register.file}:${row.line}`)}  ${row.key}  ${paint.dim(row.status)}`);
     }
+    // What each release still waits on, on every run, never a failure: a
+    // `--release` run is the gate (ADR-0032).
+    for (const target of register.targets) {
+      lines.push(`${paint.dim(marks.info)} ${paint.location(register.file)}  before v${target.version}: ${target.open.length} open ${marks.separator} ${target.open.join(', ')}`);
+    }
+    const untargeted = register.untargeted ?? [];
+    if (untargeted.length > 0) {
+      lines.push(`${paint.dim(marks.info)} ${paint.location(register.file)}  untargeted: ${untargeted.length} open, blocking the next major ${marks.separator} ${untargeted.join(', ')}`);
+    }
     lines.push('');
   }
 
@@ -867,6 +876,8 @@ export function formatJson(
       skipped: result.skipped ?? [],
       // Absent where no register is configured: JSON.stringify drops an undefined field.
       registers: result.registers,
+      // Absent but on a `check --release` run (ADR-0032).
+      release: result.release,
       // The audit trail for what configuration silenced. Always present, unlike
       // the human report's --verbose gate: a machine reader that has to ask for
       // it twice will not ask. See ADR-0008.

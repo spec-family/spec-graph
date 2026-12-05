@@ -91,6 +91,41 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
   register, configured or not; a key written in prose is no citation. See
   [ADR-0027](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0027-a-register-row-is-held-to-its-status.md).
 
+### Release targets
+
+A row can name the release it must be closed before, in its status cell:
+
+```md
+| `refund-limit` | Refunds can exceed the capture. | Refuse them. | decided (before v0.6.0) |
+```
+
+- The target is `(before vX.Y.Z)`: a `v` and three numbers as semver writes
+  them, in any case, with any spaces inside the parenthesis, anywhere in the
+  cell. The status is still the word the cell opens with, `decided`.
+- A parenthesis that opens with `before` and is not one, `(before 0.7)`,
+  `(before v1.0.0-rc.1)`, or a second target in one cell, is
+  `malformed-release-target`, a warning. A malformed target is no target.
+  The syntax is fixed; no configuration changes it.
+- `spec-graph check --release 0.6.0` (or `v0.6.0`) gates a release: every
+  open row whose target is that release or an earlier one, by semver, is
+  `unmet-release-target`, an error. An ordinary `check` never reports it,
+  and lists what each release still waits on instead:
+
+  ```text
+  i docs/review.md  before v0.6.0: 1 open - refund-limit
+  ```
+
+- `"untargeted": "major"` in `registers` makes each open row with no target
+  block the next major release, `X.0.0` with `X` at least 1. A 0.x release
+  is never a major one. An ordinary `check` lists those rows too.
+- `--release` is refused, exit 2, for a version that is not three numbers,
+  a prerelease, a run whose configuration names no register, and beside
+  `--record-baseline`.
+- In JSON, an open row carries its `target`, each register its `targets`
+  and, where `untargeted` is set, the keys of its untargeted rows, and a
+  `--release` run its `release`. See
+  [ADR-0032](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0032-a-row-can-name-the-release-it-blocks.md).
+
 Both forms need **two** signals, and that is deliberate: `## Q3 2026 Roadmap`
 parses as family `Q`, number 3, and `## v1.2.0` in a changelog parses as family
 `v`, number 1. Neither declares a status, so neither is a specification. A table

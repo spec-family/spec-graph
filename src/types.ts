@@ -383,6 +383,8 @@ export interface OrientationConfig {
   readonly extensions?: readonly string[] | undefined;
   /** Where a bare file name is looked for, beside the root and the document's directory. */
   readonly roots?: readonly string[] | undefined;
+  /** Whether a fenced block of shell commands is read for the commands it runs (ADR-0029, amended 2026-12-05). */
+  readonly fences?: boolean | undefined;
 }
 
 /** A path an orientation document names in a code span (ADR-0029). */
@@ -392,6 +394,8 @@ export interface PathMention {
   /** The path, less an `#anchor` or a `:line` after it. */
   readonly path: string;
   readonly at: SourceRef;
+  /** Written as an import line, `@path`, whose file is the path from the document's directory (ADR-0029, amended 2026-12-05). */
+  readonly imported?: true | undefined;
 }
 
 /** A command an orientation document names in a code span, by one name it runs (ADR-0029). */
@@ -586,7 +590,8 @@ export type RuleId =
   | 'target-without-protocol'
   | 'unrecorded-figure'
   | 'missing-path'
-  | 'missing-command';
+  | 'missing-command'
+  | 'missing-import';
 
 /**
  * A rule a repository wrote for itself, as a selector plus a sentence.

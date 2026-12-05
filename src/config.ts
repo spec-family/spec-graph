@@ -593,7 +593,8 @@ function readProtocols(value: unknown, source: string, problems: string[]): Prot
 
 /**
  * Reads `orientation`: patterns for the documents, the extensions that make
- * a token a path, and the roots a bare file name is looked for in. A part
+ * a token a path, the roots a bare file name is looked for in, and whether
+ * fenced shell blocks are read for their commands. A part
  * that cannot be read leaves the whole of it out (ADR-0029).
  */
 function readOrientation(value: unknown, source: string, problems: string[]): OrientationConfig | null {
@@ -611,14 +612,17 @@ function readOrientation(value: unknown, source: string, problems: string[]): Or
   }
   const roots = value['roots'];
   if (roots !== undefined && !words(roots)) problems.push(`${source}: "orientation.roots" must be an array of directories`);
+  const fences = value['fences'];
+  if (fences !== undefined && typeof fences !== 'boolean') problems.push(`${source}: "orientation.fences" must be true, to read the commands of fenced shell blocks, or false`);
   for (const key of Object.keys(value)) {
-    if (!['files', 'extensions', 'roots'].includes(key)) problems.push(`${source}: unknown key "orientation.${key}"`);
+    if (!['files', 'extensions', 'roots', 'fences'].includes(key)) problems.push(`${source}: unknown key "orientation.${key}"`);
   }
   if (problems.length !== before) return null;
   return {
     files: files as string[],
     ...(extensions === undefined ? {} : { extensions: extensions as string[] }),
     ...(roots === undefined ? {} : { roots: roots as string[] }),
+    ...(fences === undefined ? {} : { fences: fences as boolean }),
   };
 }
 

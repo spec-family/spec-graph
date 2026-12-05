@@ -13,6 +13,16 @@ records.
 
 ## Unreleased
 
+### Breaking
+
+- **A Makefile that includes another is read** (ADR-0029, amended
+  2026-12-05). `include`, `-include` and `sinclude` are read from the
+  Makefile's directory, and theirs too, each file once, where the Makefile
+  was left alone before. A `make` command an orientation document names
+  that no file of it declares is `missing-command`, an error.
+  Upgrading: correct the command, mark it with `@spec-command`, or lower the
+  rule with `--rule missing-command=warn`.
+
 ### Added
 
 - **A register row can name the release it must be closed before, and
@@ -33,6 +43,15 @@ records.
   (ADR-0032). Upgrading: nothing to do; a status cell that already holds
   `(before ...)` in another spelling is now a warning.
 
+- **`missing-import`**, a warning: a line of an orientation document that is
+  `@` and a path, alone or as a list item, imports a file the repository
+  does not hold, from the document's directory (ADR-0029, amended
+  2026-12-05).
+
+- **`"orientation": { "fences": true }`** reads the commands of fenced
+  `bash`, `sh`, `shell`, `zsh` and `console` blocks, line by line, as a code
+  span is. Off by default.
+
 ### Changed
 
 - **A status label may open a bullet list item, as MADR 2 writes it.**
@@ -50,6 +69,10 @@ records.
   retirement anywhere still wins, and prose beside the list keeps the first
   line. A history is read as written oldest first: a list written newest
   first reads as its oldest entry.
+  Upgrading: a history written newest first, which read as its newest
+  entry, now reads as its oldest; write it oldest first, or put the current
+  status on a line of its own above the list, inside the section, which is
+  then read from that line.
 
 ### Fixed
 

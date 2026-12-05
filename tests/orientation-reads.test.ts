@@ -62,6 +62,25 @@ describe('an import an orientation document writes', () => {
     // An import is held to its own directory alone, not to the root a code span's path is looked for under.
     expect(shown(analysed({ 'docs/guide.md': doc('# Guide', '', '@AGENTS.md') }, ['AGENTS.md']), 'missing-import')).toHaveLength(1);
     expect(shown(found, 'missing-path')).toEqual([]);
+    // Spaces after a bullet or after the path, and an extension that holds a digit.
+    const spaced = doc('# S', '', '-   @docs/spaced.md', '@docs/trailing.md  ', '@track.mp3', '@notes.md-old');
+    expect(shown(analysed({ 'CLAUDE.md': spaced }, []), 'missing-import').map((line) => line.split(' ').slice(0, 2).join(' '))).toEqual([
+      'CLAUDE.md:3:5 `@docs/spaced.md`',
+      'CLAUDE.md:4:1 `@docs/trailing.md`',
+      'CLAUDE.md:5:1 `@track.mp3`',
+    ]);
+  });
+
+  it('is looked for by no rule given no way to look, and held to the repository alone given no git', async () => {
+    const { buildGraph } = await import('../src/graph.js');
+    const { runRules } = await import('../src/rules.js');
+    const { corpus } = analyseSources([{ path: 'CLAUDE.md', text: doc('# S', '', '@docs/gone.md') }], {
+      orientation: createOrientationCheck({ files: ['CLAUDE.md'], extensions: ['.md'] }),
+      fileExists: () => false,
+    });
+    const graph = buildGraph({ nodes: corpus.nodes, edges: corpus.edges });
+    expect(runRules(graph, corpus, {}).filter((d) => d.rule === 'missing-import')).toEqual([]);
+    expect(runRules(graph, corpus, { pathExists: () => false }).map((d) => d.rule)).toEqual(['missing-import']);
   });
 
   it('is no import inside a sentence, indented four spaces, in code or a comment, nor @ and a word, a home or a root', () => {
@@ -182,12 +201,15 @@ describe('the commands of a fenced shell block', () => {
     'npm run wrapped \\',
     '  npm run continued',
     '$ npm run prompted',
+    'npm run spaced \\  ',
+    'npm run hidden',
     '```',
     '',
     '```console',
     '$ npm run lint',
     '$ npm run absent',
     'npm run output',
+    '  $ npm run indented',
     '```',
     '',
     '```text',
@@ -210,10 +232,11 @@ describe('the commands of a fenced shell block', () => {
     expect(shown(analysed({ 'CLAUDE.md': text }, [], { fences: true, files: { 'package.json': PACKAGE } }), 'missing-command')).toEqual([
       'CLAUDE.md:6:1 `npm run gone` runs the script "gone", which package.json does not declare',
       'CLAUDE.md:11:3 `npm run prompted` runs the script "prompted", which package.json does not declare',
-      'CLAUDE.md:16:3 `npm run absent` runs the script "absent", which package.json does not declare',
-      'CLAUDE.md:25:1 `npm run shell` runs the script "shell", which package.json does not declare',
-      'CLAUDE.md:29:1 `npm run zsh` runs the script "zsh", which package.json does not declare',
-      'CLAUDE.md:33:1 `npm run open` runs the script "open", which package.json does not declare',
+      'CLAUDE.md:18:3 `npm run absent` runs the script "absent", which package.json does not declare',
+      'CLAUDE.md:20:5 `npm run indented` runs the script "indented", which package.json does not declare',
+      'CLAUDE.md:28:1 `npm run shell` runs the script "shell", which package.json does not declare',
+      'CLAUDE.md:32:1 `npm run zsh` runs the script "zsh", which package.json does not declare',
+      'CLAUDE.md:36:1 `npm run open` runs the script "open", which package.json does not declare',
     ]);
     const found = analysed({ 'CLAUDE.md': text }, [], { fences: true, files: { 'package.json': PACKAGE } }).find((d) => d.rule === 'missing-command')!;
     expect(found.at.span.end.column - found.at.span.start.column).toBe('npm run gone'.length);

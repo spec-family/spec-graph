@@ -184,9 +184,11 @@ function rulesIn(text: string, names: Set<string>): string[] | null {
     if (code.includes('$(eval')) return null;
     // `include`, `-include` and `sinclude` each name files: one named by a
     // pattern or a variable is a file this cannot name.
-    const include = /^\s*-?s?include\s+(.*)$/.exec(code);
+    // The names are split on each space and the empty ones dropped, so a run
+    // of spaces, before a name or between two, names nothing more.
+    const include = /^\s*-?s?include\s(.*)/.exec(code);
     if (include !== null) {
-      const files = include[1]!.trim().split(/\s+/);
+      const files = include[1]!.split(/\s/);
       if (files.some((file) => /[$%*?[]/.test(file))) return null;
       // `include` with no name after it, or only a comment, includes nothing.
       included.push(...files.filter((file) => file.length > 0));

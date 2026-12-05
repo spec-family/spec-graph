@@ -1285,6 +1285,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     ignoreFamilies,
     historyPatterns: [...(file.historyPatterns ?? []), ...typed.history],
     ignoreStatus: file.ignoreStatus,
+    idScope: file.idScope,
     severities,
     projectRules,
     claims: file.claims,

@@ -62,6 +62,12 @@ export interface SpecGraphConfig {
    * every one written `Draft` and never changed. See ADR-0002.
    */
   readonly ignoreStatus?: boolean | readonly string[] | undefined;
+  /**
+   * Whose an id is: the repository's, by default, or, under `"directory"`,
+   * the directory's of its file for every id that is no family's number,
+   * as a documentation site reads a page's (ADR-0033).
+   */
+  readonly idScope?: 'repository' | 'directory' | undefined;
   /** Path to the accepted-debt baseline, relative to the root. See ADR-0012. */
   readonly baseline?: string | undefined;
   /** Fail when a baseline entry no longer occurs. See ADR-0012. */
@@ -282,6 +288,12 @@ function readFields(raw: Record<string, unknown>, source: string): LoadedConfig 
     } else problems.push(`${source}: "ignoreStatus" must be true, false or a non-empty array of patterns of the documents whose status is not read, such as ["specs/**/spec.md"]`);
   }
 
+  if (raw['idScope'] !== undefined) {
+    const value = raw['idScope'];
+    if (value === 'repository' || value === 'directory') config.idScope = value;
+    else problems.push(`${source}: "idScope" must be "repository", every id the repository's, or "directory", an id that is no family's number its directory's`);
+  }
+
   if (raw['baseline'] !== undefined) {
     if (typeof raw['baseline'] !== 'string' || raw['baseline'].trim().length === 0) {
       problems.push(`${source}: "baseline" must be a path`);
@@ -415,6 +427,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'ignoreFamilies',
   'historyPatterns',
   'ignoreStatus',
+  'idScope',
   'baseline',
   'ratchet',
   'rules',

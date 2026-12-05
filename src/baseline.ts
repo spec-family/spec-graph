@@ -228,7 +228,9 @@ export interface BaselineOutcome {
  * A finding `held` names is reported whatever the baseline says, and still
  * spends its entry, so a ratchet does not call that entry stale: the defect
  * is there, only not forgiven in this run. `check --release` holds its
- * release findings so (ADR-0032, amended 2026-12-05).
+ * release findings so (ADR-0032, amended 2026-12-05). By default it names
+ * none; a mutant that returns `undefined` there is equivalent, as falsy as
+ * `false` to the one test of it.
  */
 export function applyBaseline(
   graph: SpecGraph,

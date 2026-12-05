@@ -44,6 +44,13 @@ records.
   Upgrading: nothing to do; a document whose list-form status was wrong now
   says so.
 
+- **A list history is read to its end** (ADR-0002, amended 2026-12-05). A
+  `## Status` section that holds only a list reads its last entry that names
+  a status, so `- Proposed`, `- Accepted` is accepted, where it was a draft. A
+  retirement anywhere still wins, and prose beside the list keeps the first
+  line. A history is read as written oldest first: a list written newest
+  first reads as its oldest entry.
+
 ### Fixed
 
 - **An empty anchor is the top of the document.** `[Back to top](#)` and

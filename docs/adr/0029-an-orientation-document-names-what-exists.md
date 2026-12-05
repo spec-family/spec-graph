@@ -178,6 +178,49 @@ CLAUDE.md and CONTRIBUTING.md gave more than thirty.
 spec-graph configures `orientation` for its own CLAUDE.md and
 CONTRIBUTING.md, with `src` among its roots, and holds both to it.
 
+*Amended 2026-12-05 (proposed).* **An orientation document's imports, a
+Makefile's includes and, where asked, its fenced commands are read.** Three
+things the documents name went unread: an agent's instructions import
+others, and an import of a file nobody kept is read by the agent as
+nothing, without a word; a Makefile that includes another turned every
+`make` command off; and most switchboards list their commands in a fenced
+block, where none was read.
+
+- **An import line**: a line whose whole text is `@` and a path, `@AGENTS.md`
+  or `@docs/agents/testing.md`, at most three spaces in or as a bullet list
+  item, outside code and comments, as Claude Code and Gemini CLI import a
+  file into the instructions that name it. The path is the import's file,
+  from the document's directory; `@./x` and `@../x` say so outright.
+- **`missing-import`**, a warning, at the line: an import line whose file
+  the repository does not hold. It starts as a warning, as a new rule does.
+  The `@spec-path` marks, `created` and `external`, hold for it as for a
+  path, and a file git ignores (`@CLAUDE.local.md`) is not looked for.
+- **Not an import**: `@` and a word inside a sentence, which is a mention
+  (`@octocat`) or a package (`@types/node`) as often as an import; `@~/x`,
+  the reader's home; `@/x`, a path outside the repository; and `@` alone.
+  The file an import names is not read as an orientation document unless
+  `orientation.files` names it.
+- **A Makefile's literal includes are read.** `include common.mk`, and
+  `-include` and `sinclude`, with names holding no `$`, `%`, `*`, `?` or
+  `[`, are read from the Makefile's directory, and their own includes the
+  same way, each file once. Their targets are the Makefile's. One include
+  that cannot be read, a name that is a pattern or a variable, or a file
+  that is not there, leaves the Makefile alone, as any include did before.
+  A command such a Makefile does not declare is `missing-command`, an error
+  as it is for any Makefile.
+- **`"orientation": { "fences": true }` reads fenced commands.** A fenced
+  block whose info string is `bash`, `sh`, `shell`, `zsh` or `console` is
+  read line by line as a code span is, after a `$ ` prompt, which a
+  `console` block's command lines must open with, since its other lines are
+  output. A comment line, a line continued with a backslash, and every line
+  a code span leaves alone are left alone. Off by default: a fenced block is
+  as often a sample of another project's commands as this one's.
+
+Each of the three only reads what the documents already say. The import
+rule is new and a warning; the other two hold the existing `missing-command`
+where it was blind, so a repository whose Makefile includes another can see
+a finding it did not, which the changelog lists under Breaking.
+
 ## Not this round
 
 - **A mapping table held to fields in other documents**, such as a table of

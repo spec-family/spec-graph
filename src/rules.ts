@@ -44,7 +44,17 @@ import type {
 import { EDGE_TRAITS } from './types.js';
 import { formatRef } from './source.js';
 import { holdsCommit, type CommitHistory } from './history.js';
-import { missingOf, registerRows, statusWord, type RegisterCheck, type RegisterNeed } from './registers.js';
+import {
+  blocksRelease,
+  formatVersion,
+  missingOf,
+  registerRows,
+  releaseTargetOf,
+  statusWord,
+  type RegisterCheck,
+  type RegisterNeed,
+  type Version,
+} from './registers.js';
 
 /* -------------------------------------------------------------------------- */
 /* Configuration                                                              */
@@ -69,6 +79,8 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'duplicate-key': 'error',
   'unknown-register-status': 'error',
   'incomplete-register-row': 'error',
+  'malformed-release-target': 'warn',
+  'unmet-release-target': 'error',
   'incomplete-protocol': 'error',
   'undated-result': 'error',
   'target-without-protocol': 'error',
@@ -100,6 +112,8 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'duplicate-key': 'a configured register gives a key to a second row, which the graph leaves out',
   'unknown-register-status': 'a row of a configured register has a status the configuration does not know',
   'incomplete-register-row': 'a row of a configured register lacks what its status asks for',
+  'malformed-release-target': 'a row of a configured register opens a release target that does not read as (before vX.Y.Z)',
+  'unmet-release-target': 'under check --release, an open row of a configured register must be closed before that release',
   'incomplete-protocol': 'a measurement protocol lacks a field the configuration asks of it',
   'undated-result': 'a measurement protocol gives a result that names no date and does not say none yet',
   'target-without-protocol': 'a claim whose label asks for a measurement cites no protocol',
@@ -140,6 +154,8 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'duplicate-key': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'unknown-register-status': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'incomplete-register-row': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
+  'malformed-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
+  'unmet-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'incomplete-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'undated-result': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'target-without-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
@@ -969,6 +985,7 @@ function registerFindings(corpus: ResolvedCorpus, options: RuleOptions, emit: Em
   for (const row of registerRows(corpus, check)) {
     const word = statusWord(row.rawStatus);
     const status = check.statuses.get(word);
+    releaseFindings(row, word, status?.closes === true, check, emit);
     if (status === undefined) {
       emit('unknown-register-status', () => ({
         message: word.length === 0 ? `"${row.id}" has no status` : `"${row.id}" has the status "${word}", which the configuration does not know`,
@@ -990,6 +1007,47 @@ function registerFindings(corpus: ResolvedCorpus, options: RuleOptions, emit: Em
     }));
   }
 }
+
+/**
+ * A row's release target held to its syntax, and under `check --release` an
+ * open row held to the release it must close before (ADR-0032). An unknown
+ * status is open, as the register's count reads it.
+ */
+function releaseFindings(row: DocumentNode, word: string, closes: boolean, check: RegisterCheck, emit: Emit): void {
+  // A row with no status has no cell to point at and no target, and is held
+  // only as an untargeted row, at the row.
+  const at = row.statusAt ?? row.at;
+  const { target, malformed } = releaseTargetOf(row.rawStatus);
+  for (const entry of malformed) {
+    emit('malformed-release-target', () => ({
+      message: entry.second
+        ? `"${row.id}" names a second release target, "${entry.text}"`
+        : `"${row.id}" opens a release target that does not read as (before vX.Y.Z): "${entry.text}"`,
+      at,
+      nodes: [row.id],
+      related: [],
+      hint: entry.second
+        ? 'a row is closed before one release: keep the earliest target and remove the other'
+        : 'write it as (before vX.Y.Z), a v and three numbers, such as (before v1.2.0)',
+    }));
+  }
+  const release = check.release;
+  if (release === null || closes || !blocksRelease(target, check, release)) return;
+  const status = word.length === 0 ? 'has no status' : `is ${word}`;
+  emit('unmet-release-target', () => ({
+    message: target === null ? untargetedMessage(row.id, status, release) : `"${row.id}" ${status} and must be closed before v${formatVersion(target)}, which the release ${formatVersion(release)} reaches`,
+    at,
+    nodes: [row.id],
+    related: [],
+    hint:
+      target === null
+        ? `close the row, or give it a target past ${formatVersion(release)}, such as (before v${release.major + 1}.0.0)`
+        : `close the row, or move its target past ${formatVersion(release)}`,
+  }));
+}
+
+const untargetedMessage = (id: string, status: string, release: Version): string =>
+  `"${id}" ${status} and names no release target, and "registers.untargeted" holds such a row to the major release ${formatVersion(release)}`;
 
 /* -------------------------------------------------------------------------- */
 /* Protocols                                                                  */

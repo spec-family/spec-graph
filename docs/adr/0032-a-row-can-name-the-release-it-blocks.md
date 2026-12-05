@@ -1,0 +1,130 @@
+---
+status: accepted
+date: 2026-12-05
+---
+
+# ADR-0032: A register row can name the release it blocks
+
+## Context
+
+A register keeps decisions that are settled in words before they are settled
+in code: a row can be `decided` for weeks, and that is a normal state, so no
+run can fail on it ([ADR-0027](0027-a-register-row-is-held-to-its-status.md)).
+Which of those rows must be done before a given release lived in a
+maintainer's memory. A project that wanted the release gated on its register
+wrote a script of its own, and asked for the same check here, in the same
+syntax, so that it can delete the script:
+
+```md
+| Key | Problem | Proposed resolution | Status |
+| :--- | :--- | :--- | :--- |
+| `refund-limit` | Refunds can exceed the capture. | Refuse them. | decided (before v0.6.0) |
+| `refund-reason` | No reason is kept. | Keep one. | proposed |
+```
+
+Read today, `statusWord` cuts the status cell at whitespace and `(`, so the
+first row is `decided`, and the parenthesis is no reference: a run over the
+table above is clean. The target is text nothing reads.
+
+## Decision
+
+**A row of a configured register may name, in its status cell, the release it
+must be closed before: `(before vX.Y.Z)`. `check --release X.Y.Z` fails on
+every open row whose target is that release or an earlier one. The syntax is
+fixed.**
+
+<!-- @spec-edge kind="depends-on" to="ADR-0027" reason="a target is held on a row of a configured register, open or closed by its status" -->
+<!-- @spec-edge kind="depends-on" to="ADR-0017" reason="the target's syntax is fixed, never a pattern the configuration gives" -->
+
+- **A target is a parenthesis in the status cell that opens with the word
+  `before`**, anywhere in the cell, in any case, with any spaces inside the
+  parenthesis: `decided (before v0.6.0)`, `done: [refunds](spec/refunds.md)
+  (Before  V1.2.0 )`. Its version is `v` and three numbers, each `0` or a
+  number with no leading zero, as semver writes them, and nothing after.
+  A malformed target is no target. The status is still the word the cell opens with, so every rule of
+  ADR-0027 reads the row as it did.
+- **`malformed-release-target`**, a warning: a parenthesis that opens with
+  `before` and is not a target, `(before 0.7)`, `(before v0.7)`,
+  `(before v1.0.0-rc.1)`, `(before the migration)`, or a second target in one
+  cell, at the status cell, naming the text. The trigger is the word, not a
+  guess at what a version looks like: everything after `(before` is a target
+  or a finding, so no spelling reads as no target at all. It starts as a
+  warning, as a new rule does.
+- **Only the rows of a configured register.** Whether a row is open is the
+  configuration's `closes` (ADR-0027), so a target in an unconfigured table,
+  or under a heading, is read as before: text nothing reads. A closed row's
+  target is kept and ignored; a malformed one is still reported, since the
+  row can reopen.
+- **`check --release X.Y.Z`** (or `vX.Y.Z`) is a release gate.
+  **`unmet-release-target`**, an error, is every open row whose target is at
+  or before that version, by semver, numbers compared as numbers:
+  `v0.10.0` is after `v0.9.0`. An unknown status is open, as ADR-0027 counts
+  it. Outside `--release` the rule never fires, so a decided row is never a
+  failure on an ordinary run. `--rule unmet-release-target=warn` lowers it like
+  any rule.
+- **`--release` refuses what it cannot hold**, as a usage error, exit 2: a
+  version that is not three numbers, a prerelease or build suffix, no
+  `registers` in the configuration (a gate over nothing passes on nothing),
+  and `--record-baseline` (a release's blockers are not a debt to record).
+- **`"registers": { "untargeted": "major" }`**: an open row with no target
+  blocks the next major release, a version `X.0.0` with `X` at least 1. Under
+  `--release 1.0.0` each one is `unmet-release-target`; under `--release 0.6.0`
+  or `1.1.0` none is. A 0.x release is never a major one, so an untargeted
+  row never blocks it, whatever its minor. `"major"` is the only value; any
+  other is a problem in the configuration. Without the key an untargeted row
+  blocks nothing.
+- **An ordinary `check` says what each release still waits on**, one info line
+  per register and target, in version order, with the open rows' keys, and
+  one for the untargeted rows where `untargeted` is set. It never fails:
+
+  ```text
+  i docs/review.md  before v0.6.0: 1 open - refund-limit
+  i docs/review.md  untargeted: 1 open, blocking the next major - refund-reason
+  ```
+
+- **JSON** adds, under each of `registers`: `target` on an open row that has
+  one, as `"0.6.0"`; and `targets`, each version with open rows as
+  `{ "version": "0.6.0", "open": ["refund-limit"] }`, in version order,
+  present on every configured register, empty where nothing is targeted;
+  and `untargeted`, the keys of the open rows with no target, where
+  `"untargeted"` is set. A `--release` run carries `release` at the top,
+  as given without the `v`. Every field is new; none changes.
+
+*Amended 2026-12-05.* **What a release waits on is decided by the release
+run alone.** A review of the gate found two ways a release passed with its
+intended version unread: a typo in a target is a warning, which a release
+step that fails on errors lets through, and a warning a plain `check`
+recorded in a baseline was forgiven in the release run too.
+
+- **Under `check --release`, `malformed-release-target` is an error**,
+  whatever `strict` or the configuration's `severities` say, and it blocks
+  every release, whatever the row's status: the release a malformed target
+  names cannot be read, so no release can be known to come before it. A
+  `--rule malformed-release-target=...` typed for that run still sets it, as
+  a `--rule` sets any rule. An ordinary `check` keeps it a warning.
+- **A release run holds no baseline over `unmet-release-target` or
+  `malformed-release-target`.** Both are reported whatever a `--baseline` or
+  the configuration's `"baseline"` accepts. The entry a finding matches is
+  still spent, so `--ratchet` does not call it stale: the defect is there,
+  only not forgiven. Every other rule reads the baseline as before.
+- **Position**: a target counts anywhere in the status cell, after a link or
+  other text as well as straight after the status word.
+
+### Rejected
+
+- **A pattern in the configuration**, so that each project writes its own
+  target syntax: a pattern the configuration gives becomes a `RegExp`, which
+  ADR-0017 closed for `~=` and globs. One syntax also means a register reads
+  the same to every tool and reader.
+- **Untargeted rows blocking every release**: `decided` is a normal state, and
+  a project that targets no row would have every release blocked.
+- **Reading the release from `package.json` or a tag**: the gate's version is
+  the one the release is about to get, which only the caller knows. CI passes
+  its tag.
+
+## Consequences
+
+A repository with no target sees no change; a malformed one is a warning,
+and an error only in a release run. A project gates a release with one
+step, `spec-graph check --release "$TAG"`, and an ordinary run lists what each release still waits on. The exit codes of
+an ordinary `check` do not change.

@@ -33,6 +33,7 @@ import {
 } from './diff.js';
 import { createGlobMatcher, isGlob, rebasePattern, underRoot, walkFiles } from './glob.js';
 import { isFamilyName } from './identity.js';
+import { formatVersion, parseRelease, RELEASE_RULES, RELEASE_SEVERITIES, type Version } from './registers.js';
 import { analyse, DEFAULT_PATTERNS, orientationDocumentsAt, unreadFamilyDirectories, withDiagnostics, type AnalyseOptions, type AnalysisResult } from './runner.js';
 import {
   formatGithub,
@@ -122,6 +123,8 @@ export interface CliOptions {
   readonly maxWarnings: number;
   /** Raise every warning to an error. Explicit `--rule` overrides still win. */
   readonly strict: boolean;
+  /** The release a check gates its registers' open rows on, or `null` on an ordinary run (ADR-0032). */
+  readonly release: Version | null;
   readonly selector: string | null;
   readonly help: boolean;
   readonly version: boolean;
@@ -216,6 +219,9 @@ OPTIONS
                           Repeatable.
   --max <n>               Show at most n findings (0 = no limit)
   --max-warnings <n>      Fail when warnings exceed n (default: no limit)
+  --release <x.y.z>       Gate a release: fail on each open row of a configured
+                          register whose target, (before vX.Y.Z), is that
+                          release or an earlier one
   --strict                Raise every warning to an error. An explicit --rule
                           still wins, so --strict --rule x=warn exempts x.
   --color / --no-color    Force colour on or off, whatever NO_COLOR, FORCE_COLOR
@@ -263,7 +269,7 @@ OPTIONS
   --record-baseline: a recording writes every finding and opens no
   baseline. So is each option a recording does not read, since it judges,
   shows and colours no finding: --ratchet, --strict, --max, --max-warnings,
-  --color, --no-ascii, and --format sarif, github or gitlab. So is one
+  --release, --color, --no-ascii, and --format sarif, github or gitlab. So is one
   family given to both --family and --ignore-family, whose citations are
   passed over whatever asked for them. One family asked for beside another
   ignored is taken.
@@ -450,6 +456,7 @@ function readersOf(option: string): readonly Command[] | undefined {
     case '--strict':
     case '--max':
     case '--max-warnings':
+    case '--release':
     case '--color':
     case '--no-ascii':
       return ['check'];
@@ -476,6 +483,7 @@ function takesValue(option: string): boolean {
     case '--rule':
     case '--max':
     case '--max-warnings':
+    case '--release':
       return true;
   }
   return false;
@@ -535,6 +543,8 @@ function unreadBeside(option: string): Beside | undefined {
  */
 function unreadByRecording(option: string): boolean {
   switch (option) {
+    // A release's blockers are what it waits on, not a debt to record (ADR-0032).
+    case '--release':
     case '--ratchet':
     case '--strict':
     case '--max':
@@ -580,6 +590,7 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
   let documentsOnly = false;
   let max = 0;
   let maxWarnings = -1;
+  let release: Version | null = null;
   let strict = false;
   let baseline: string | null = null;
   let ratchet = false;
@@ -829,6 +840,18 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
         i += 1;
         break;
       }
+      // A version is three numbers, as semver writes them, with a `v` or
+      // without: a prerelease has no place in a register's targets, which
+      // name releases (ADR-0032).
+      case '--release': {
+        const value = next(arg, i);
+        const parsed = parseRelease(value.trim());
+        if (parsed === null) throw new UsageError(`${arg} expects a release as three numbers, such as 1.2.0 or v1.2.0, got "${value}"`);
+        once(arg, value, () => formatVersion(parsed));
+        release = parsed;
+        i += 1;
+        break;
+      }
       default:
         throw new UsageError(`unknown option "${arg}"\n  run "spec-graph --help" to see the available options`);
     }
@@ -966,6 +989,7 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
     max,
     maxWarnings,
     strict,
+    release,
     selector,
     help,
     version,
@@ -1154,6 +1178,15 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     return EXIT_ERROR;
   }
   const file = loaded.config;
+  // A gate over no register holds nothing, and would pass every release
+  // (ADR-0032).
+  if (options.release !== null && file.registers === undefined) {
+    const where = loaded.source === null ? 'no configuration was read' : `${loaded.source} configures none`;
+    err(
+      `spec-graph: --release gates the open rows of the registers a configuration names, and ${where}: a gate over no register passes every release\n  add "registers" to the configuration\n`,
+    );
+    return EXIT_ERROR;
+  }
   const projectRules = file.rules ?? [];
   const root = loaded.root;
   // How far the root moved up. Everything a repository declares about itself is
@@ -1212,7 +1245,10 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     return EXIT_ERROR;
   }
   const patterns = typed.patterns.length > 0 ? typed.patterns : (file.patterns ?? DEFAULT_PATTERNS);
-  const severityOverrides = { ...(file.severities ?? {}), ...options.severities };
+  // A release run sets its own between the configuration and the command line:
+  // strict and the file cannot leave a malformed target a warning there, and a
+  // `--rule` typed for the run can (ADR-0032, amended 2026-12-05).
+  const severityOverrides = { ...(file.severities ?? {}), ...(options.release === null ? {} : RELEASE_SEVERITIES), ...options.severities };
   const { severities, escalated } = resolveStrict(
     severityOverrides,
     options.strict || (file.strict ?? false),
@@ -1256,6 +1292,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     ledgers: file.ledgers,
     gitRef: file.gitRef,
     registers: file.registers,
+    release: options.release,
     protocols: file.protocols,
     orientation: file.orientation,
     maxRelated: file.maxRelated,
@@ -1476,7 +1513,13 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
           err(`spec-graph: baseline ${source} is not there, so nothing is accepted\n`);
         }
         for (const problem of held.problems) err(`spec-graph: ${problem}\n`);
-        const outcome = applyBaseline(result.graph, result.diagnostics, held.baseline);
+        const outcome = applyBaseline(
+          result.graph,
+          result.diagnostics,
+          held.baseline,
+          // What a release waits on is never forgiven by a baseline (ADR-0032).
+          options.release === null ? undefined : (diagnostic) => RELEASE_RULES.has(diagnostic.rule),
+        );
         reported = withDiagnostics(result, outcome.kept);
         note = {
           source,

@@ -390,6 +390,7 @@ describe('an option given to a command that does not read it', () => {
     '--rule': ['self-reference=off'],
     '--max': ['3'],
     '--max-warnings': ['0'],
+    '--release': ['1.0.0'],
     '--format': ['human'],
     '--graph-format': ['mermaid'],
   };

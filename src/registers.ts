@@ -11,7 +11,7 @@
 import { createGlobMatcher } from './glob.js';
 import type { ResolvedCorpus } from './resolve.js';
 import { isEmptyCell } from './sections.js';
-import type { DocumentNode, RegisterNeed, RegistersConfig } from './types.js';
+import type { AnyRuleId, DocumentNode, RegisterNeed, RegistersConfig, RuleId, Severity } from './types.js';
 
 export type { RegisterNeed } from './types.js';
 
@@ -30,16 +30,129 @@ export interface RegisterCheck {
   readonly resolution: string | null;
   /** Each status word in lower case. */
   readonly statuses: ReadonlyMap<string, RegisterStatus>;
+  /** Whether an open row with no release target blocks the next major release (ADR-0032). */
+  readonly untargeted: boolean;
+  /** The release a `check --release` run gates, or `null` on an ordinary run. */
+  readonly release: Version | null;
 }
 
 /** Builds the check from the configuration, or nothing where no register is configured. */
-export function createRegisterCheck(config: RegistersConfig | undefined): RegisterCheck | undefined {
+export function createRegisterCheck(config: RegistersConfig | undefined, release: Version | null = null): RegisterCheck | undefined {
   if (config === undefined) return undefined;
   const statuses = new Map<string, RegisterStatus>();
   for (const [word, status] of Object.entries(config.statuses)) {
     statuses.set(word.toLowerCase(), { closes: status.closes === true, needs: status.needs ?? [] });
   }
-  return { isRegister: createGlobMatcher(config.files), resolution: config.resolution?.toLowerCase() ?? null, statuses };
+  return {
+    isRegister: createGlobMatcher(config.files),
+    resolution: config.resolution?.toLowerCase() ?? null,
+    statuses,
+    untargeted: config.untargeted === 'major',
+    release,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Release targets (ADR-0032)                                                 */
+/* -------------------------------------------------------------------------- */
+
+/** A release, as semver numbers it: three numbers and nothing after them. */
+export interface Version {
+  readonly major: number;
+  readonly minor: number;
+  readonly patch: number;
+}
+
+const NUMBER = '(0|[1-9][0-9]*)';
+
+/** The version `--release` gates: `1.2.0` or `v1.2.0`, and no prerelease or build. */
+const RELEASE = new RegExp(`^v?${NUMBER}[.]${NUMBER}[.]${NUMBER}$`, 'i');
+
+/**
+ * The inside of a target's parenthesis: `before v1.2.0`, in any case, with
+ * any spaces. Only a parenthesis `TARGET_OPENS` found is read, where no
+ * letter follows `before`, so a mutant that lets the space before the `v` go
+ * is equivalent.
+ */
+const TARGET = new RegExp(`^[ \\t]*before[ \\t]+v${NUMBER}[.]${NUMBER}[.]${NUMBER}[ \\t]*$`, 'i');
+
+/**
+ * Where a target opens: a parenthesis whose first word is `before`. The word
+ * is the trigger, so everything written after it is a target or a finding,
+ * and no spelling of one reads as no target at all.
+ */
+const TARGET_OPENS = /[(][ \t]*before(?!\p{L})/giu;
+
+const versionOf = (found: RegExpExecArray): Version => ({ major: Number(found[1]), minor: Number(found[2]), patch: Number(found[3]) });
+
+/** Reads the version a `check --release` run is given, or `null` where it is not one. */
+export function parseRelease(text: string): Version | null {
+  const found = RELEASE.exec(text);
+  return found === null ? null : versionOf(found);
+}
+
+/** `1.2.0`, as a version is written in a report and in JSON. */
+export const formatVersion = (version: Version): string => `${version.major}.${version.minor}.${version.patch}`;
+
+/** Orders two versions by semver: negative where `a` comes first. */
+export function compareVersions(a: Version, b: Version): number {
+  return a.major - b.major || a.minor - b.minor || a.patch - b.patch;
+}
+
+/**
+ * The findings that decide a `check --release` run, which no baseline holds
+ * there: a warning a plain check recorded must not let a tag pass
+ * (ADR-0032, amended 2026-12-05).
+ */
+export const RELEASE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(['unmet-release-target', 'malformed-release-target']);
+
+/**
+ * The severities a `check --release` run sets before strict and the
+ * configuration are read: the release a malformed target names cannot be
+ * read, so it fails the run whatever its row's status. Only a `--rule` typed
+ * for that run says otherwise (ADR-0032, amended 2026-12-05).
+ */
+export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = { 'malformed-release-target': 'error' };
+
+/** A release that is a major one: `X.0.0` with `X` at least 1. A 0.x release never is. */
+export const isMajor = (version: Version): boolean => version.major >= 1 && version.minor === 0 && version.patch === 0;
+
+/** What a status cell says of a row's release: its target, and each parenthesis that opens as one and is not. */
+export interface ReleaseTarget {
+  readonly target: Version | null;
+  readonly malformed: readonly { readonly text: string; readonly second: boolean }[];
+}
+
+/**
+ * The release a row's status cell says it must be closed before:
+ * `decided (before v0.6.0)`. A parenthesis that opens with `before` and does
+ * not read as one, or a second target, is malformed.
+ */
+export function releaseTargetOf(rawStatus: string | null): ReleaseTarget {
+  // A row with no status opens no target, and so does any text without a
+  // `(before`: a mutant that puts other text here is equivalent.
+  const text = rawStatus ?? '';
+  let target: Version | null = null;
+  const malformed: { text: string; second: boolean }[] = [];
+  for (const opened of text.matchAll(TARGET_OPENS)) {
+    const close = text.indexOf(')', opened.index);
+    const found = close === -1 ? null : TARGET.exec(text.slice(opened.index + 1, close));
+    if (found !== null && target === null) {
+      target = versionOf(found);
+      continue;
+    }
+    malformed.push({ text: (close === -1 ? text.slice(opened.index) : text.slice(opened.index, close + 1)).trimEnd(), second: found !== null });
+  }
+  return { target, malformed };
+}
+
+/**
+ * Whether an open row blocks the release a run gates: its target is that
+ * release or an earlier one, or it has none, the configuration says an
+ * untargeted row blocks the next major, and the release is one.
+ */
+export function blocksRelease(target: Version | null, check: RegisterCheck, release: Version): boolean {
+  return target === null ? check.untargeted && isMajor(release) : compareVersions(target, release) <= 0;
 }
 
 /**
@@ -56,8 +169,19 @@ export interface RegisterSummary {
   readonly file: string;
   /** How many rows hold each status word, in the configuration's order, unknown words after. */
   readonly statuses: Readonly<Record<string, number>>;
-  /** Each row whose status leaves it open, in the order the register writes them. */
-  readonly open: readonly { readonly key: string; readonly status: string; readonly line: number }[];
+  /** Each row whose status leaves it open, in the order the register writes them, with the release it must close before. */
+  readonly open: readonly OpenRow[];
+  /** Each release an open row must close before, in version order, with those rows' keys (ADR-0032). */
+  readonly targets: readonly { readonly version: string; readonly open: readonly string[] }[];
+  /** The keys of the open rows with no target, where an untargeted row blocks the next major. */
+  readonly untargeted?: readonly string[] | undefined;
+}
+
+export interface OpenRow {
+  readonly key: string;
+  readonly status: string;
+  readonly line: number;
+  readonly target?: string | undefined;
 }
 
 /** The rows of the configured registers a run read: a table's rows, each a specification. */
@@ -71,16 +195,36 @@ export function registerRows(corpus: ResolvedCorpus, check: RegisterCheck): Docu
  * nothing says it was settled, and \`unknown-register-status\` says why.
  */
 export function summariseRegisters(corpus: ResolvedCorpus, check: RegisterCheck): RegisterSummary[] {
-  const byFile = new Map<string, { statuses: Record<string, number>; open: { key: string; status: string; line: number }[] }>();
+  const byFile = new Map<string, { statuses: Record<string, number>; open: { row: OpenRow; target: Version | null }[] }>();
   for (const row of registerRows(corpus, check)) {
     const file = row.at.file;
     const entry = byFile.get(file) ?? { statuses: Object.fromEntries([...check.statuses.keys()].map((word) => [word, 0])), open: [] };
     byFile.set(file, entry);
     const word = statusWord(row.rawStatus);
     entry.statuses[word] = (entry.statuses[word] ?? 0) + 1;
-    if (check.statuses.get(word)?.closes !== true) entry.open.push({ key: row.id, status: word, line: row.at.span.start.line });
+    if (check.statuses.get(word)?.closes === true) continue;
+    const { target } = releaseTargetOf(row.rawStatus);
+    const open: OpenRow = { key: row.id, status: word, line: row.at.span.start.line, ...(target === null ? {} : { target: formatVersion(target) }) };
+    entry.open.push({ row: open, target });
   }
-  return [...byFile].map(([file, entry]) => ({ file, statuses: entry.statuses, open: entry.open }));
+  return [...byFile].map(([file, entry]) => {
+    const targets = new Map<string, { version: Version; open: string[] }>();
+    for (const { row, target } of entry.open) {
+      if (target === null) continue;
+      const listed = targets.get(row.target!) ?? { version: target, open: [] };
+      targets.set(row.target!, listed);
+      listed.open.push(row.key);
+    }
+    return {
+      file,
+      statuses: entry.statuses,
+      open: entry.open.map(({ row }) => row),
+      targets: [...targets.values()]
+        .sort((a, b) => compareVersions(a.version, b.version))
+        .map((listed) => ({ version: formatVersion(listed.version), open: listed.open })),
+      ...(check.untargeted ? { untargeted: entry.open.filter(({ target }) => target === null).map(({ row }) => row.key) } : {}),
+    };
+  });
 }
 
 /** What a row is missing of what its status asks for, in the order the needs are listed. */

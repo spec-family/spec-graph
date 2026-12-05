@@ -53,8 +53,9 @@ without drifting, because the `partialFingerprints` spec-graph writes are the
 same identity a baseline is keyed on — the rule, the specification, and the
 citation, with no line number in it (ADR-0012). Each built-in rule that fired
 carries `helpUri` and `help`, which code scanning shows on the alert: the
-decision record behind the rule, as `spec-graph rules --explain` names it. A
-project rule's reasoning is the repository's own, and has neither.
+decision record behind the rule, as `spec-graph rules --explain` names it, at
+the tag of the release that ran. A project rule's reasoning is the
+repository's own, and has neither.
 
 ## Annotations, with `--format github`
 

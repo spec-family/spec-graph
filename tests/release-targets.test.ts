@@ -159,6 +159,15 @@ describe('unmet-release-target', () => {
     });
     expect(diagnostics.filter((d) => d.rule === 'unmet-release-target').map((d) => d.severity)).toEqual(['warn', 'warn', 'warn']);
   });
+
+  it('names its row and no other, as malformed-release-target does, so a baseline holds each to its row', () => {
+    const rows = register('| `refund-limit` | Over. | decided (before v0.6.0) (before 0.7) |');
+    const reported = analysed(rows, '0.6.0').diagnostics.filter((d) => d.rule.endsWith('-release-target'));
+    expect(reported.map((d) => [d.rule, d.nodes, d.related])).toEqual([
+      ['unmet-release-target', ['refund-limit'], []],
+      ['malformed-release-target', ['refund-limit'], []],
+    ]);
+  });
 });
 
 describe('malformed-release-target', () => {
@@ -254,6 +263,8 @@ describe('the open rows of a register', () => {
       expect((await run('check', '--release', '0.8.1')).code).toBe(EXIT_OK);
       expect((await run('check', '--release', '1.0.0')).code).toBe(EXIT_FAILED);
       expect((await run('check', '--release', ' 0.8.1 ')).code).toBe(EXIT_OK);
+      expect((await run('check', '--release=0.9.0')).code).toBe(EXIT_FAILED);
+      expect((await run('check', '--release=0.8.1')).code).toBe(EXIT_OK);
       expect((await run('check', '--release', '0.9.0', '--release', 'v0.9.0')).code).toBe(EXIT_FAILED);
 
       const refused = async (argv: string[], message: string) => {
@@ -288,6 +299,10 @@ describe('the open rows of a register', () => {
       ok: true,
     };
     expect(formatReport(result, { ascii: true })).toContain('untargeted: 1 open, blocking the next major - refund-none');
+    const two = analysed(register('| `refund-none` | None. | decided |', '| `refund-also` | Also. | open |'), null, { ...CONFIG, untargeted: 'major' });
+    expect(formatReport({ ...result, registers: summariseRegisters(two.corpus, two.check) }, { ascii: true })).toContain(
+      'untargeted: 2 open, blocking the next major - refund-none, refund-also',
+    );
     expect(JSON.parse(formatJson({ ...result, release: '0.9.0' })).release).toBe('0.9.0');
   });
 });

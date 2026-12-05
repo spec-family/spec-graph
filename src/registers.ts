@@ -114,6 +114,8 @@ export interface ReleaseTarget {
  * not read as one, or a second target, is malformed.
  */
 export function releaseTargetOf(rawStatus: string | null): ReleaseTarget {
+  // A row with no status opens no target, and so does any text without a
+  // `(before`: a mutant that puts other text here is equivalent.
   const text = rawStatus ?? '';
   let target: Version | null = null;
   const malformed: { text: string; second: boolean }[] = [];

@@ -24,13 +24,25 @@ records.
   "major" }` holds each open row with no target to the next major release.
   An ordinary `check` never fails on a target, and prints one line per
   target with the rows it still waits on. A parenthesis that opens with
-  `before` and is not a target is `malformed-release-target`, a warning.
+  `before` and is not a target is `malformed-release-target`, a warning,
+  and under `--release` an error on any row, whatever `strict` and
+  `severities` say. A `--release` run holds no baseline over either
+  release finding.
   The JSON gains `target` on an open row, `targets` and `untargeted` on a
   register, and `release` on a `--release` run; no field changes
   (ADR-0032). Upgrading: nothing to do; a status cell that already holds
   `(before ...)` in another spelling is now a warning.
 
 ### Changed
+
+- **A status label may open a bullet list item, as MADR 2 writes it.**
+  `* Status: accepted` and `- Status: superseded by [ADR-0005](0005-x.md)`
+  in a document's preamble were read as no status; they are now its status,
+  as `Status: accepted` on its own line is. A MADR 2 decision can now be
+  retired, superseded and held to it, so a run may report what it did not.
+  spec-guard reads the same line (ADR-0002, amended 2026-12-05).
+  Upgrading: nothing to do; a document whose list-form status was wrong now
+  says so.
 
 - **A list history is read to its end** (ADR-0002, amended 2026-12-05). A
   `## Status` section that holds only a list reads its last entry that names

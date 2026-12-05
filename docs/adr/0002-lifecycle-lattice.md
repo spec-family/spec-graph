@@ -255,6 +255,18 @@ writes, `* Status: accepted` under the title, is not read: spec-guard does
 not read it either, and spec-core's ADR-0005 says where a status is read
 for both.
 
+*Amended 2026-12-05.* **The label may open a bullet list item.** MADR 2
+writes its metadata as a list under the title, `* Status: accepted` and
+`* Status: superseded by [ADR-0005](0005-cache.md)`, and the label was read
+nowhere in it: such a decision had no status, and the successor it named
+was no supersession. The line may now open with `-`, `*` or `+` and a space
+or a tab, at most three spaces in, and is otherwise the label above: the
+preamble, the first one, ranked last, and the same value. An ordered list,
+a marker with no space after it and an item indented into code are not
+read. spec-guard reads the same line, with the same expression, from the
+same week, and spec-core's family contract lists it
+([its ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md)).
+
 *Amended 2026-12-05.* **A list history is read to its end.** A section
 that holds only a list read its first entry unless a later one retired the
 document, so `- Proposed`, `- Accepted` was a draft: the history said the

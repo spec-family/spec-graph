@@ -24,7 +24,10 @@ records.
   "major" }` holds each open row with no target to the next major release.
   An ordinary `check` never fails on a target, and prints one line per
   target with the rows it still waits on. A parenthesis that opens with
-  `before` and is not a target is `malformed-release-target`, a warning.
+  `before` and is not a target is `malformed-release-target`, a warning,
+  and under `--release` an error on any row, whatever `strict` and
+  `severities` say. A `--release` run holds no baseline over either
+  release finding.
   The JSON gains `target` on an open row, `targets` and `untargeted` on a
   register, and `release` on a `--release` run; no field changes
   (ADR-0032). Upgrading: nothing to do; a status cell that already holds

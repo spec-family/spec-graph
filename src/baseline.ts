@@ -224,11 +224,17 @@ export interface BaselineOutcome {
  * Where a baseline allows two of something and three exist, one is reported.
  * Which one is not a meaningful question - they share a fingerprint - so the
  * findings are taken in report order and the surplus is what is left.
+ *
+ * A finding `held` names is reported whatever the baseline says, and still
+ * spends its entry, so a ratchet does not call that entry stale: the defect
+ * is there, only not forgiven in this run. `check --release` holds its
+ * release findings so (ADR-0032, amended 2026-12-05).
  */
 export function applyBaseline(
   graph: SpecGraph,
   diagnostics: readonly Diagnostic[],
   baseline: Baseline,
+  held: (diagnostic: Diagnostic) => boolean = () => false,
 ): BaselineOutcome {
   const budget = new Map<string, number>();
   for (const entry of baseline.findings) {
@@ -247,6 +253,10 @@ export function applyBaseline(
       continue;
     }
     budget.set(key, left - 1);
+    if (held(diagnostic)) {
+      kept.push(diagnostic);
+      continue;
+    }
     suppressed += 1;
   }
 

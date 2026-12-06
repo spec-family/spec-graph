@@ -28,8 +28,9 @@ const ROOT = join(import.meta.dirname, '..');
 const IMAGES: readonly string[] = ['ubuntu-24.04', 'ubuntu-26.04', 'windows-2025-vs2026', 'macos-26'];
 
 /**
- * Where every job but the suite's matrix runs: the image the sweep's timings
- * and the coverage floors were measured on, and every release so far was
+ * Where every job but the suite's matrix runs: the image the mutation runs'
+ * timings and the coverage floors were measured on, where spec-core's
+ * mutation workflow runs too, and every release so far was
  * staged from. Moving it is the procedure in spec-core's ADR-0008.
  */
 const GATES = 'ubuntu-24.04';
@@ -186,7 +187,7 @@ describe('the workflows here', () => {
     expect(fromMatrix).toHaveLength(1);
     expect(labels.filter(({ matrix }) => !matrix)).toHaveLength(written.length - fromMatrix.length);
     expect(written.length).toBeGreaterThanOrEqual(7);
-    // The suite runs where its coverage and its sweep are measured.
+    // The suite runs where its coverage and its mutation runs are measured.
     expect(labels.filter(({ matrix }) => matrix).map(({ label }) => label)).toContain(GATES);
   });
 

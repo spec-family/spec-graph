@@ -41,16 +41,73 @@ permissions:
   contents: read
 
 jobs:
-  # The whole matrix, on the commit being published. CI on main cancels a run
-  # when a newer push arrives, so a tagged commit may never have finished one.
-  # The mutation sweep is not here: it runs on a `v*` tag of its own accord,
-  # and a gate the release waits on would make every release wait for a number
-  # that moves with the runner (ADR-0007, ADR-0021).
+  # Main's CI of the commit being published, read and not run again
+  # (ADR-0021, amended 2026-12-06): the run of the push to main that brought
+  # the commit, and no other. Every push to main runs the whole matrix, and
+  # no push there ends the run of the push before it, so every commit main
+  # was pushed to has a run of its own. A tag pushed before that run ends
+  # waits for it here. A run that failed or was cancelled, or none at all,
+  # fails this job, which says what to do.
   ci:
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    # The matrix's slowest leg took about a minute, and macOS's hosted
+    # runners are not always there at once (spec-core's ADR-0008, amended
+    # 2026-11-12): headroom for a queue, not a budget.
+    timeout-minutes: 90
+    # It checks nothing out: reading the runs of ci.yml is all it does.
+    permissions:
+      actions: read
+    steps:
+      # Only a push to main counts. A run by hand can be started from any
+      # branch, and a pull request's run tests the pull request merged into
+      # its base, not this commit. A re-run of main's run keeps its place in the list and
+      # takes the re-run's conclusion, which is how a run a runner failed
+      # or a queue cancelled is given another. A tag pushed as soon as its
+      # commit reaches main can come before GitHub makes that run or lists
+      # it, so no run at all is waited on for ten minutes, and only then
+      # fails; a run that ended otherwise than in success fails at once.
+      - name: Wait for main's CI of this commit, and read how it ended
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          query="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=100"
+          waited=0
+          while :; do
+            runs="$(gh api "$query" --jq '[.workflow_runs[] | select(.event == "push" and .head_branch == "main")]')"
+            passed="$(jq -r '[.[] | select(.conclusion == "success")][0].html_url // ""' <<< "$runs")"
+            if [ -n "$passed" ]; then
+              echo "Main's CI passed on $GITHUB_SHA: $passed" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$(jq 'length' <<< "$runs")" = 0 ] && [ "$waited" -lt 600 ]; then
+              sleep 30
+              waited=$((waited + 30))
+              continue
+            fi
+            if [ "$(jq '[.[] | select(.status != "completed")] | length' <<< "$runs")" = 0 ]; then
+              ended="$(jq -r 'map((.conclusion // "none") + " " + .html_url) | join("; ")' <<< "$runs")"
+              echo "::error::main's CI of $GITHUB_SHA did not pass (${ended:-no run of a push to main, ten minutes on}). Re-run main's CI run for this commit (Actions, the run, Re-run jobs), then re-run this job. With no run at all, tag a commit main was pushed to."
+              exit 1
+            fi
+            sleep 60
+          done
+
+  # Every mutant, on the commit being published, set beside the record of
+  # those known (mutation.yml): nothing is packed from a commit with an
+  # undetected mutant the record does not hold. A new one is killed,
+  # explained beside its line, or recorded, in a pull request before the tag
+  # (spec-core's ADR-0010; ADR-0007 and ADR-0021, amended 2026-12-06). Until
+  # then the sweep ran on a `v*` tag of its own accord and the release did not
+  # wait for it, as its gate was a score that moved with the runner; the
+  # record holds mutants, not a number, and a run either finds a new one or
+  # does not.
+  sweep:
+    uses: ./.github/workflows/mutation.yml
+    permissions:
+      contents: read
 
   pack:
-    needs: ci
+    needs: [ci, sweep]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:

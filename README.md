@@ -252,9 +252,9 @@ than installed. So the whole package is auditable in an afternoon — and nothin
 in the pipeline can take longer than its input.
 
 **Verified, not just covered.** 2,977 tests; 99.60% statement and 99.86% line
-coverage. Coverage says a line ran, so the suite is also held to a mutation
-score - 97.37% over 12,202 mutants, measured by CI's full sweep, and a build
-fails under 93 - because a vocabulary entry or a boundary
+coverage. Coverage says a line ran, so the suite is also held to its mutants -
+97.37% of 12,202 detected in CI's last full sweep, and a pull request fails on
+a mutant of a line it changes that no test detects - because a vocabulary entry or a boundary
 condition can be weakened by an ordinary-looking refactor without a single test
 going red. [ADR-0007](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0007-mutation-testing.md) is straight about what
 that number is and is not.

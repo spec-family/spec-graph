@@ -73,3 +73,35 @@ describe('the names the matcher was published under here', () => {
     expect(() => compilePattern('ab(?=c)')).toThrow(PatternError);
   });
 });
+
+/**
+ * The mutation gate's scripts are spec-core's too, copied apart from the
+ * sources (spec-core's ADR-0010): a re-vendor of one does not move the other,
+ * and nothing of them is built into the package. The workflow that runs them
+ * is spec-core's at the same commit, which tests/mutation-gate.test.ts holds.
+ */
+describe("the vendored mutation gate's scripts", () => {
+  const SCRIPTS = 'scripts/vendor/spec-core';
+  const scripts = JSON.parse(readFileSync(`${SCRIPTS}/VENDOR.json`, 'utf8')) as VendorRecord;
+
+  it('name the commit they were copied from, and hold the one module', () => {
+    expect(scripts.source).toBe('https://github.com/spec-family/spec-core');
+    expect(scripts.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(Object.keys(scripts.modules)).toEqual(['mutation']);
+    expect(readdirSync(SCRIPTS).sort()).toEqual(['LICENSE', 'README.md', 'VENDOR.json', 'mutation']);
+  });
+
+  it('are each the file that was copied, and no other', () => {
+    const files = scripts.modules['mutation']?.files ?? {};
+    expect(Object.keys(files).length).toBeGreaterThan(0);
+    expect(Object.entries(files).filter(([name, hash]) => sha256(`${SCRIPTS}/mutation/${name}`) !== hash).map(([name]) => name)).toEqual([]);
+    expect(readdirSync(`${SCRIPTS}/mutation`).sort()).toEqual(Object.keys(files).sort());
+  });
+
+  it('are not shipped or built here', () => {
+    const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as { files: readonly string[] };
+    expect(manifest.files.filter((entry) => entry.startsWith('scripts/'))).toEqual([]);
+    const build = JSON.parse(readFileSync('tsconfig.build.json', 'utf8')) as { include?: readonly string[] };
+    expect(build.include?.every((pattern) => pattern.startsWith('src/'))).toBe(true);
+  });
+});

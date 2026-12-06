@@ -1486,6 +1486,67 @@ the pull request's full sweep of 32a73db, dispatched on its branch (run
   of 91d9761, with 316 mutants fewer, 70.6. The record costs a worker one
   read and each run one write of a small file, seconds over a sweep.
 
+### 2026-12-06: the family's mutation gate
+
+The sweeps and their `break` are gone. spec-graph runs the family's gate,
+which spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md)
+records for the five repositories. A score gates the whole tree, so a pull
+request that left new survivors passed while the total stayed above 93: in
+round 29 this repository had 114 new ones before a release.
+
+- **A pull request** runs the mutants of the lines it adds or changes, from
+  its merge base with the branch it merges into, and fails on one that no
+  test detects and no comment explains, and on a Timeout of Stryker's clock.
+  A Timeout of Stryker's hit counter, a mutant that looped, is caught. The
+  `mutation` job in `ci.yml` calls spec-core's workflow for it, so `all
+  green` requires it, and on a push to main the job is skipped: main's
+  pushes run no mutant.
+- **Every mutant** runs weekly, Monday 04:00 UTC, and before each release,
+  from `mutation.yml`, against `mutation-baseline.json`: the undetected
+  mutants known, by file, mutator, text and replacement. One not in it turns
+  the run red, and blocks no pull request. The release packs nothing until
+  that run passes ([ADR-0021](0021-releases-are-published-by-ci.md), amended
+  2026-12-06).
+- **What this entry ends.** The full sweep on every push to main and on a
+  tag, the incremental sweep on pull requests and its file, keyed on the
+  toolchain since the 2026-11-08 entry, and the merge's `break` of 93 on the
+  score. `stryker.shard.config.mjs`, `scripts/mutation-shards.mjs`,
+  `scripts/mutation-timeline.mjs` and `tests/mutation-shards.test.ts` go
+  with them ([ADR-0019](0019-the-sweep-runs-in-shards.md), amended
+  2026-12-06). The score is reported and holds nothing.
+- **What stays.** `stryker.config.mjs` with its `mutate` list, `perTest`
+  coverage and `related: false`; the order of a mutant's test files and its
+  record (`vitest.mutation.config.ts`, the 2026-10-11, 2026-11-09 and
+  2026-11-12 entries), whose tests moved to `tests/mutation-order.test.ts`;
+  and `scripts/mutation-unmeasured.mjs`, which reads the full run's merged
+  report as it read the sweep's.
+- **Stryker's clock goes from 15 to 40 seconds over the covering tests' own
+  time**, above the mutation suite's 30-second bound on a test and a hook,
+  which is `npm test`'s and stays. Under 15 a test left waiting on what never
+  comes ran out the clock first, a Timeout, which the sweep counted a kill and
+  the gate fails. Above 30 the test fails first, a kill. The bound stays and
+  the clock moves because a bound under a slow runner's time fails tests that
+  pass, where a longer clock costs only the 40 seconds a hung mutant waits.
+  `tests/mutation-order.test.ts` holds the two in that order.
+- **Equivalent mutants** are recorded beside their line, one at a time, by
+  `// mutation-equivalent next-line`, which still runs and fails the run when
+  a test kills it or it times out. Four are: `'spec-history': []` in
+  `src/directives.ts`, whose replacement lists a name no attribute can have,
+  and the `TARGET` options of `src/glob.ts`, emptied whole and with its
+  dialect or its literal reading blanked, each of which the dialect reads as
+  the options say. The first two flipped between Survived and Timeout from
+  sweep to sweep, as static mutants on a 15-second clock. The `caseSensitive`
+  of `TARGET` flipped to `true` is no such mutant: the reference filter's case
+  tests kill it.
+- **The scripts** are spec-core's `mutation` module, copied to
+  `scripts/vendor/spec-core/` with a `VENDOR.json` of their own, apart from
+  `src/vendor/spec-core/`; spec-core's workflow is called at the same
+  commit, which `tests/mutation-gate.test.ts` holds, and Dependabot leaves
+  that pin to a re-vendor.
+
+The first baseline is the full run of this change's branch.
+
 ## Open Questions
 
 - [x] Should the `Regex` mutator be scoped? At 57.9% it was among the weakest.

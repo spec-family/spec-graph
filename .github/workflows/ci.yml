@@ -5,19 +5,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # The release workflow runs the whole matrix again on the commit it
-  # publishes: CI on main cancels a run when a newer push arrives, so a tagged
-  # commit may never have finished one.
-  workflow_call:
 
-# A newer run of the same pull request or ref cancels the older one. Called by
-# the release, `github.workflow` is the caller's name, Release, so its CI has a
-# group of its own: a push to main cannot cancel a release rehearsal's CI
-# halfway, and a rehearsal cannot cancel main's. A tag's release keys on the
-# tag, which nothing else runs CI for.
+# A newer run of a pull request cancels its older one. A push to main, or a
+# run by hand, has a group of its own commit and cancels nothing, so no later
+# push ends it: the release reads main's run of the commit it publishes
+# rather than running the matrix again (ADR-0021, amended 2026-12-06), and
+# every commit main was pushed to has one to read.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Nothing here writes to the repository. Stated rather than inherited, because
 # the default is whatever the repository setting happens to be.
@@ -30,7 +26,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Headroom for a bad runner, not a budget: the slowest leg, Windows, took
     # about a minute. A job that hangs stops here rather than at GitHub's six
-    # hours, and so does the release, which runs this matrix.
+    # hours, and the release, which waits for this matrix, with it.
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -49,9 +45,9 @@ jobs:
         # A pull request runs three of the twelve legs: the floor and the current
         # release on the gates' image, and the floor on Windows. macOS, whose
         # hosted runners GitHub could not always supply (2026-11-12), runs on
-        # main and in releases only. A push
-        # to main, a manual run and a release (which calls this workflow) run
-        # them all, so every leg still passes before a version is staged.
+        # main only. A push to main and a manual run run them all, and the
+        # release reads main's run of the commit it stages, so every leg
+        # still passes before a version is staged.
         # spec-core's ADR-0008, amended 2026-11-12, says why.
         exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-26.04"},{"node":"24"},{"os":"windows-2025-vs2026","node":"26"},{"os":"macos-26"}]' || '[]') }}
 
@@ -107,8 +103,8 @@ jobs:
         continue-on-error: true
         run: node ./bin/spec-graph.js check --format markdown >> "$GITHUB_STEP_SUMMARY"
 
-  # On the image the floors were measured on, as the sweep and the release
-  # stay on theirs: moving one is spec-core's ADR-0008.
+  # On the image the floors were measured on, as the mutation runs and the
+  # release stay on theirs: moving one is spec-core's ADR-0008.
   coverage:
     name: coverage
     runs-on: ubuntu-24.04
@@ -135,6 +131,24 @@ jobs:
           path: coverage/
           if-no-files-found: ignore
 
+  # The mutation gate (spec-core's ADR-0010; ADR-0007, amended 2026-12-06):
+  # the mutants of the lines a pull request changes, from its merge base with
+  # the branch it merges into, and none of them undetected and unexplained.
+  # spec-core's workflow runs it with the scripts this repository vendors
+  # from the same commit, which tests/mutation-gate.test.ts holds together,
+  # and which Dependabot leaves to a re-vendor. It has no `paths:` filter: a
+  # pull request that changes no mutated line still starts Stryker once, so
+  # an update of Stryker or vitest that breaks it fails its own pull request.
+  # On a push to main the job is skipped, which `all green` passes: main runs
+  # no mutant on a push, and every mutant weekly (mutation.yml).
+  mutation:
+    if: github.event_name == 'pull_request'
+    uses: spec-family/spec-core/.github/workflows/mutation.yml@103527dbcab6dee4c212b79f39814c189166f2c4 # scripts/vendor/spec-core/VENDOR.json
+    with:
+      scope: diff
+      base: origin/${{ github.base_ref }}
+      gate: true
+
   # One check that every job above passed, for the main ruleset to require:
   # a required check for each leg would name legs a pull request does not
   # run. A job that failed or was cancelled fails it; one skipped because
@@ -142,7 +156,7 @@ jobs:
   all-green:
     name: all green
     if: ${{ always() }}
-    needs: [test, coverage]
+    needs: [test, coverage, mutation]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

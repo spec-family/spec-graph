@@ -47,6 +47,23 @@ needs and no more.
    `workflow_call` trigger for it. This is not belt and braces: CI on main
    cancels a run when a newer push arrives, so a tagged commit may never have
    finished one.
+
+   *Amended 2026-12-06.* The release reads main's CI of the tagged commit and
+   runs it no more. Running it again ran all twelve legs, macOS's among them,
+   on a commit main had tested already, and macOS's hosted runners are not
+   always there at once. A push to main or a run by hand now has a
+   concurrency group of its own commit and cancels nothing, so no later push
+   ends a run, and every commit main was pushed to has one; a pull request's
+   newer run still cancels its older one. The `ci` job asks GitHub, with
+   `actions: read` and nothing more, for the runs of `ci.yml` of a push to
+   main on `$GITHUB_SHA`, and of nothing else: a run by hand can be started
+   from any branch. It waits while one runs, passes on one that passed, and
+   otherwise fails, saying to re-run main's run of the commit (Actions, the
+   run, Re-run jobs) and then the job; a re-run keeps the run's place and
+   takes its new conclusion. With no run listed at all it waits ten minutes
+   before it fails: a tag pushed as soon as its commit reaches main can come
+   before GitHub makes the run or lists it. `ci.yml` has no `workflow_call`
+   trigger any more.
 2. **`pack`**, with read access alone. The commit must be one main has, the tag
    must be `v` followed by the version in `package.json`, and `CHANGELOG.md`
    must have a section for that version with text in it (`scripts/release.mjs`).
@@ -94,6 +111,19 @@ shards took 26 to 36 minutes each at first, and the whole sweep takes 17 to 20
 since the scans step past an empty match (ADR-0019, amended 2026-10-01). The
 decision is as it was: the sweep runs on the tag of its own accord, and the
 release does not wait for it.
+
+*Amended 2026-12-06.* The release waits for every mutant now. Its `sweep` job
+runs the tagged commit's mutants through `mutation.yml` and spec-core's
+workflow, and `pack` needs it: nothing is packed from a commit with an
+undetected mutant `mutation-baseline.json` does not hold (spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0007](0007-mutation-testing.md), amended 2026-12-06). The reason above
+was a score, which moved with the runner by more than any margin worth a
+gate. The record holds mutants, by file, mutator, text and replacement, and
+a run either finds one it does not hold or does not; a Timeout of Stryker's
+clock, the verdict a runner moves, is undetected there, never a kill. A new
+one is killed, explained beside its line or recorded, in a pull request
+before the tag. No push of a tag runs the mutants any more.
 
 ### The actions are pinned to commits
 

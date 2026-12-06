@@ -439,6 +439,33 @@ further than a file does.
 **`npm run test:mutation` is unchanged.** A developer machine runs the sweep as
 one process, and its figure is still the local one ADR-0007 describes.
 
+### Amended 2026-12-06: the family's gate deals the shards
+
+This repository's shards end. spec-graph runs the family's mutation gate,
+which spec-core's
+[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md)
+records for the five repositories, through spec-core's reusable workflow and
+the scripts copied from it to `scripts/vendor/spec-core/`
+([ADR-0007](0007-mutation-testing.md), amended 2026-12-06).
+
+- **What ends.** The four shards of whole files and the table that assigned
+  them, `scripts/mutation-shards.mjs` with its merge, its refusals and its
+  gate on the merged score, `stryker.shard.config.mjs`,
+  `scripts/mutation-timeline.mjs`, the incremental file and its cache, the
+  sweep on every push to main and on a tag, and `tests/mutation-shards.test.ts`.
+- **What takes their place.** spec-core's plan lists the mutants with
+  Stryker's own instrumenter, starts Stryker once to read its estimate of
+  each mutant's time, and deals pieces of a few mutants, not whole files, to
+  as many shards as that time needs at 30 minutes a shard. So `extract.ts`
+  no longer sets the floor this record measured. Its report merges the
+  shards and checks every planned mutant appears exactly once, from its
+  shard, which is this record's "exactly one sweep" in the family's form.
+- **What stays.** The finding that a sharded run and an unsplit one of the
+  same source read alike (the 2026-09-14 answer below), on which the
+  family's shards rest too; every shard runs from every test (`related:
+  false` in `stryker.config.mjs`); a mutant's quickest test files first,
+  with the order's record kept per shard's sandbox.
+
 ## Open Questions
 
 - [x] Is a sharded sweep's figure the single runner's figure on hosted

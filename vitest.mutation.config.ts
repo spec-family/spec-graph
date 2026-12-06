@@ -21,13 +21,13 @@ import { BaseSequencer, type Reporter, type TestModule, type TestSpecification }
  * reporters in the one process that drives the worker, so the record lives in
  * that process's memory. The times stay the cache's (the sequencer, below).
  *
- * And the workers of one sweep share it, as they shared vitest 4's cache: a
+ * And the workers of one run of Stryker share it, as they shared vitest 4's cache: a
  * worker reads the file `recordFile` names once, when it loads this file, and
  * writes its record there whole after each run. Vitest 4 read its cache file
  * when a process started, and every worker rewrote it after each run, so a
  * worker Stryker starts in place of one that timed out began with what the
  * last writer held; a record kept in memory alone begins empty there. Static
- * mutants run last in each shard, after the timeouts, so mostly on such
+ * mutants run last in each run, after the timeouts, so mostly on such
  * workers, and in spec-core they ran half as many tests again before their
  * kills with the record in memory alone (its ADR-0007, 2026-11-12; ADR-0007
  * here, 2026-11-12). A worker reads the file once and no more: a record read
@@ -36,15 +36,15 @@ import { BaseSequencer, type Reporter, type TestModule, type TestSpecification }
  */
 const failedLast = new Map<string, boolean>();
 
-/** The file the workers of a sweep share the record through, in the folder each runs in. */
+/** The file the workers of a run share the record through, in the folder each runs in. */
 export const RECORD_FILE = '.vitest-order-record.json';
 
 /**
  * Where a process keeps the record beside its memory: in the folder it runs
  * in where it is one of Stryker's workers, and nowhere otherwise. Stryker
  * names each worker in its environment (`STRYKER_MUTATOR_WORKER`) and runs
- * it in the sweep's sandbox, where its vitest runner writes its own setup
- * file too. So the file is one sweep's, whose workers name the test files by
+ * it in the run's sandbox, where its vitest runner writes its own setup
+ * file too. So the file is one run's, whose workers name the test files by
  * the same paths, and it goes with the sandbox. A process that is not a
  * worker, `npm test` or a test that loads this file, reads and writes none.
  */
@@ -55,7 +55,7 @@ export function recordFile(env: Readonly<Record<string, string | undefined>>, cw
 /**
  * The record a file holds: its entries whose verdict is `true` or `false`,
  * and none from a file that is missing, unreadable or not an object. A
- * worker that finds nothing begins as the first workers of a sweep do.
+ * worker that finds nothing begins as the first workers of a run do.
  */
 export function readRecord(file: string): Map<string, boolean> {
   try {
@@ -131,7 +131,7 @@ export const lastRun = {
  * asks its cache by a file's specification and keeps no sizes, reading them
  * from the disk where a file has no time; so does this. Its cache takes the
  * time of a run of the whole file, and the time of a run a test name pattern
- * narrowed only where it has none: in a sweep, each file's from a run of all
+ * narrowed only where it has none: in a mutation run, each file's from a run of all
  * of it, as the dry run is, where vitest 4 took the last run's, the tests
  * that cover a mutant that is not static and no others.
  */
@@ -162,25 +162,32 @@ export class QuickestFirst extends BaseSequencer {
  * `node bin/spec-graph.js`, so unlike a subprocess end-to-end suite they load
  * the mutated source and can genuinely kill mutants. They stay.
  *
- * Four files are excluded. mutation-shards.test.ts tests the CI script that
- * splits and merges the sweep, and the order above, which reaches nothing under
- * src/, so it cannot kill a mutant - and a static mutant runs the whole suite,
- * so it would run thousands of times for nothing. mutation-unmeasured.test.ts
- * is left out for the same reason: it holds the script that counts what the
- * sweep cannot see, and reads src/ as text. bin.test.ts is the one test
+ * Five files are excluded. mutation-order.test.ts tests the order above,
+ * which reaches nothing under src/, so it cannot kill a mutant - and a static
+ * mutant runs the whole suite, so it would run thousands of times for
+ * nothing. mutation-gate.test.ts reads the Stryker configuration and the
+ * workflows, where no mutant is, and so is left out for the same reason, as
+ * mutation-unmeasured.test.ts is: it holds the script that counts what a
+ * run cannot see, and reads src/ as text, which in Stryker's sandbox is the
+ * instrumented copy. bin.test.ts is the one test
  * that does spawn the launcher, for the exit code only a process has: it runs
  * what was compiled into dist/, which no mutant is. growth.test.ts holds a
  * stage to a cost in proportion to its input by counting what it visits
  * through built-ins it replaces for the stage: replacing an iterator's `next`
  * ends the engine's fast path for every loop of its kind for the rest of the
- * worker's life, and a worker of the sweep runs the suite once for each
+ * worker's life, and a worker of a mutation run runs the suite once for each
  * mutant.
  */
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
-    exclude: ['tests/mutation-shards.test.ts', 'tests/mutation-unmeasured.test.ts', 'tests/bin.test.ts', 'tests/growth.test.ts', '**/node_modules/**'],
+    exclude: ['tests/mutation-order.test.ts', 'tests/mutation-gate.test.ts', 'tests/mutation-unmeasured.test.ts', 'tests/bin.test.ts', 'tests/growth.test.ts', '**/node_modules/**'],
     environment: 'node',
+    // Under Stryker's clock (`timeoutMS` in stryker.config.mjs, 40 seconds
+    // over the covering tests' own time), so that a mutant that leaves a test
+    // waiting on what never comes fails that test, a kill, before the clock
+    // calls it a Timeout, which the gate fails (spec-core's ADR-0010). The
+    // same bounds as `npm test`'s, which tests/mutation-order.test.ts holds.
     testTimeout: 30_000,
     hookTimeout: 30_000,
     sequence: { sequencer: QuickestFirst },
@@ -188,7 +195,7 @@ export default defineConfig({
     // gets vitest's github-actions reporter beside the default one on a
     // runner, and it appends a summary of each run to the step's: one a
     // mutant, about 200 bytes each, some 3,450 of them in the largest shard
-    // of main's sweep of 29c7b8a: about two thirds of the 1MiB GitHub uploads
+    // of main's old sweep of 29c7b8a: about two thirds of the 1MiB GitHub uploads
     // of a step's summary. The default reporter writes to the worker's
     // output, as it did, which Stryker shows only for a worker that exits
     // unexpectedly. The other keeps the order's record and writes nothing.

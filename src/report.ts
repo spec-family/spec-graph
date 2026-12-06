@@ -19,6 +19,8 @@ import type { ProjectRule } from './project-rules.js';
 import { MAX_FILE_SIZE } from './glob.js';
 import { formatRef } from './source.js';
 import { decisionUrl, DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_DESCRIPTIONS, RULE_IDS } from './rules.js';
+import { useAscii, useColor } from './vendor/spec-core/color/index.js';
+import { findingText, githubCommand, gitlabIssues, type GitlabSeverity, type Level } from './vendor/spec-core/report/index.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
 import type { AnalysisResult } from './runner.js';
 import type {
@@ -106,17 +108,7 @@ export interface ColorEnvironment {
  * and spec-guard colour there, and one that does not sets `NO_COLOR`.
  */
 export function shouldUseColor(environment: ColorEnvironment = {}): boolean {
-  const env = environment.env ?? process.env;
-  if (env['NO_COLOR'] !== undefined && env['NO_COLOR'] !== '') return false;
-  // `0` and `false` are how the convention writes off, as Node and
-  // supports-color read them, so each has to win over an attached TTY rather
-  // than merely fail to force colour on: `false` used to force it. The two
-  // spellings exactly; every other value that is not empty forces colour on.
-  const forced = env['FORCE_COLOR'];
-  if (forced === '0' || forced === 'false') return false;
-  if (forced !== undefined && forced !== '') return true;
-  if (env['TERM'] === 'dumb') return false;
-  return environment.isTTY === true;
+  return useColor({ env: environment.env ?? process.env, isTTY: environment.isTTY });
 }
 
 /**
@@ -127,14 +119,7 @@ export function shouldUseColor(environment: ColorEnvironment = {}): boolean {
  * script writes "off", and every one of them used to turn ASCII on.
  */
 export function shouldUseAscii(environment: ColorEnvironment = {}): boolean {
-  const env = environment.env ?? process.env;
-  const asked = (env['SPEC_GRAPH_ASCII'] ?? '').trim().toLowerCase();
-  if (asked !== '' && asked !== '0' && asked !== 'false') return true;
-  if ((environment.platform ?? process.platform) !== 'win32') return false;
-  // Windows Terminal and modern shells set these; the legacy console does not.
-  // Set to nothing is as unset, as for every convention's variable: `WT_SESSION=`
-  // is a script clearing it, and used to read as a terminal announcing itself.
-  return (env['WT_SESSION'] ?? '') === '' && (env['TERM_PROGRAM'] ?? '') === '';
+  return useAscii({ env: environment.env ?? process.env, platform: environment.platform ?? process.platform, variable: 'SPEC_GRAPH_ASCII' });
 }
 
 const EMPTY_RULES: ReadonlySet<RuleId> = new Set<RuleId>();
@@ -723,8 +708,6 @@ function sarifLocation(at: SourceRef): {
 /* GitLab Code Quality                                                        */
 /* -------------------------------------------------------------------------- */
 
-type GitlabSeverity = 'critical' | 'major' | 'minor' | 'info';
-
 /**
  * GitLab's Code Quality report, which a merge request reads to show the
  * findings a change introduced and the ones it resolved - what SARIF is to
@@ -750,23 +733,21 @@ export function formatGitlab(
   options: { escalated?: ReadonlySet<AnyRuleId> | undefined } = {},
 ): string {
   const escalated = options.escalated ?? EMPTY_RULES;
-  const occurrences = new Map<string, number>();
-  const issues = result.diagnostics.map((diagnostic) => {
-    const { document, subject } = fingerprintOf(result.graph, diagnostic);
-    const identity = [diagnostic.rule, document, subject];
-    const key = JSON.stringify(identity);
-    const occurrence = (occurrences.get(key) ?? 0) + 1;
-    occurrences.set(key, occurrence);
-    return {
-      description: `${diagnostic.message}. ${diagnostic.hint}`,
-      check_name: diagnostic.rule,
-      fingerprint: createHash('sha256')
-        .update(occurrence === 1 ? key : JSON.stringify([...identity, occurrence]))
-        .digest('hex'),
-      severity: gitlabSeverity(diagnostic.severity, escalated.has(diagnostic.rule)),
-      location: { path: diagnostic.at.file, lines: { begin: diagnostic.at.span.start.line } },
-    };
-  });
+  const issues = gitlabIssues(
+    result.diagnostics.map((diagnostic) => {
+      const { document, subject } = fingerprintOf(result.graph, diagnostic);
+      return {
+        rule: diagnostic.rule,
+        severity: gitlabSeverity(diagnostic.severity, escalated.has(diagnostic.rule)),
+        text: findingText(diagnostic.message, diagnostic.hint),
+        file: diagnostic.at.file,
+        line: diagnostic.at.span.start.line,
+        identity: [diagnostic.rule, document, subject],
+      };
+    }),
+    (key) => createHash('sha256').update(key).digest('hex'),
+    'json',
+  );
   return `${JSON.stringify(issues, null, 2)}\n`;
 }
 
@@ -792,16 +773,6 @@ function gitlabSeverity(severity: Severity, escalated: boolean): GitlabSeverity 
 /* GitHub workflow commands                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** A workflow command's message: `%`, and the line breaks that would end the command. */
-function escapeData(text: string): string {
-  return text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-}
-
-/** A workflow command's property: as a message, and the `:` and `,` that would end the property. */
-function escapeProperty(text: string): string {
-  return escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
-}
-
 /**
  * Findings as GitHub Actions workflow commands, one line each, which a job's
  * log turns into annotations on the pull request's diff with no upload step -
@@ -819,14 +790,17 @@ export function formatGithub(
 ): string {
   const escalated = options.escalated ?? EMPTY_RULES;
   return result.diagnostics
-    .map((diagnostic) => {
-      const title = escalated.has(diagnostic.rule) ? `${diagnostic.rule} (strict)` : diagnostic.rule;
-      // The column puts the annotation under the citation, not at the line's start.
-      const place = `file=${escapeProperty(diagnostic.at.file)},line=${diagnostic.at.span.start.line},col=${diagnostic.at.span.start.column}`;
-      return `::${githubLevel(diagnostic.severity)} ${place},title=${escapeProperty(title)}::${escapeData(
-        `${diagnostic.message}. ${diagnostic.hint}`,
-      )}\n`;
-    })
+    .map((diagnostic) =>
+      githubCommand({
+        level: githubLevel(diagnostic.severity),
+        file: diagnostic.at.file,
+        line: diagnostic.at.span.start.line,
+        // The column puts the annotation under the citation, not at the line's start.
+        column: diagnostic.at.span.start.column,
+        title: escalated.has(diagnostic.rule) ? `${diagnostic.rule} (strict)` : diagnostic.rule,
+        text: findingText(diagnostic.message, diagnostic.hint),
+      }),
+    )
     .join('');
 }
 
@@ -850,14 +824,14 @@ function ruleHelp(id: AnyRuleId, description: string, version: string | undefine
   };
 }
 
-function githubLevel(severity: Severity): 'error' | 'warning' | 'notice' {
+function githubLevel(severity: Severity): Level {
   switch (severity) {
     case 'error':
       return 'error';
     case 'warn':
       return 'warning';
     default:
-      return 'notice';
+      return 'note';
   }
 }
 

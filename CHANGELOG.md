@@ -106,6 +106,14 @@ records.
   entry, now reads as its oldest; write it oldest first, or put the current
   status on a line of its own above the list, inside the section, which is
   then read from that line.
+- **The `github` and `gitlab` formats are written by spec-core's `report`,
+  and colour and ASCII are decided by its `color`,** the modules every tool
+  of the family moves to. A finding whose message ends with a full stop was
+  written `message.. hint` in both formats; it is written `message. hint`.
+  GitLab fingerprints are hashed as before, so no issue reopens, and colour
+  and ASCII answer as before for every environment. `sarif` stays
+  spec-graph's own for now: spec-core's log has no `help` for a rule and no
+  `none` level.
 
 ### Fixed
 

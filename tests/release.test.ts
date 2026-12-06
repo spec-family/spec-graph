@@ -148,7 +148,7 @@ describe("the release's CI", () => {
     const job = under(release, 'ci');
     expect(job.filter((line) => line.startsWith('uses:'))).toEqual([]);
     // The one permission more than the workflow's: reading the runs.
-    expect(under(job, 'permissions')).toEqual(['contents: read', 'actions: read']);
+    expect(under(job, 'permissions')).toEqual(['actions: read']);
     const script = job.join('\n');
     expect(script).toContain('actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main');
     expect(script).toContain('select(.event == "push" and .head_branch == "main")');

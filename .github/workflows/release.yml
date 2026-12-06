@@ -54,9 +54,9 @@ jobs:
     # runners are not always there at once (spec-core's ADR-0008, amended
     # 2026-11-12): headroom for a queue, not a budget.
     timeout-minutes: 90
+    # It checks nothing out: reading the runs of ci.yml is all it does.
     permissions:
-      contents: read
-      actions: read # the runs of ci.yml for this commit
+      actions: read
     steps:
       # Only a push to main counts. A run by hand can be started from any
       # branch, and a pull request's run tests the pull request merged into

@@ -115,6 +115,10 @@ records.
   spec-graph's own for now: spec-core's log has no `help` for a rule and no
   `none` level.
 
+- **Lines are numbered in less than half the time.** spec-core's `text`
+  finds each line end with the engine's own search, where it read the file
+  a character at a time. Every line and column a finding gives is the same.
+
 - **The mutation gate is the family's.** A pull request runs the mutants of
   the lines it changes and fails on one no test detects and no comment
   explains, and on a Timeout of Stryker's clock; every mutant runs weekly and

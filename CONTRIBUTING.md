@@ -282,7 +282,8 @@ The release workflow waits for main's CI of that commit, the run of the push
 that brought it to main, and runs every mutant of it against
 `mutation-baseline.json` (`mutation.yml`). Where main's run failed on a runner
 or was cancelled, re-run it (Actions, the run, Re-run jobs), then re-run the
-release's `ci` job. Once both have passed it packs, stages the version on npm
+release's `ci` job. A tag pushed before main's run of its commit is listed
+waits ten minutes for it. Once both have passed it packs, stages the version on npm
 with provenance, and creates the GitHub release with
 the changelog section as its notes. Then a maintainer releases it with a second
 factor: `npm stage list @spec-family/spec-graph`, `npm stage view <id>`,

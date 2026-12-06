@@ -60,8 +60,10 @@ needs and no more.
    from any branch. It waits while one runs, passes on one that passed, and
    otherwise fails, saying to re-run main's run of the commit (Actions, the
    run, Re-run jobs) and then the job; a re-run keeps the run's place and
-   takes its new conclusion. `ci.yml` has no `workflow_call` trigger any
-   more.
+   takes its new conclusion. With no run listed at all it waits ten minutes
+   before it fails: a tag pushed as soon as its commit reaches main can come
+   before GitHub makes the run or lists it. `ci.yml` has no `workflow_call`
+   trigger any more.
 2. **`pack`**, with read access alone. The commit must be one main has, the tag
    must be `v` followed by the version in `package.json`, and `CHANGELOG.md`
    must have a section for that version with text in it (`scripts/release.mjs`).

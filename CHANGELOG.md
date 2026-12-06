@@ -127,7 +127,8 @@ records.
 
 - **A release reads main's CI of the tagged commit instead of running it
   again.** It waits for the run of the push that brought the commit to main,
-  passes on one that passed, and otherwise says to re-run that run; a push to
+  passes on one that passed, waits ten minutes for one not listed yet, and
+  otherwise says to re-run that run; a push to
   main no longer ends the CI run of the push before it (ADR-0021, amended
   2026-12-06). Development only: nothing the package ships changes.
   Upgrading: nothing to do.

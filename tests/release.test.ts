@@ -8,7 +8,10 @@
  * runs before anything is built, and these tests are what say it is right.
  */
 
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { changelogSection, releaseOf } from '../scripts/release.mjs';
@@ -156,6 +159,55 @@ describe("the release's CI", () => {
     expect(script).not.toContain('workflow_dispatch');
     expect(script).toContain("Re-run main's CI run for this commit (Actions, the run, Re-run jobs), then re-run this job.");
     expect(under(release, 'pack')[0]).toBe('needs: [ci, sweep]');
+  });
+
+  // The step is run where the workflow runs it, on Linux and in its bash,
+  // with jq; elsewhere bash is another bash, or there is none.
+  it.runIf(process.platform === 'linux')('waits ten minutes for a run that is not there yet, and fails at once on one that ended otherwise', () => {
+    const job = under(release, 'ci');
+    const at = job.findIndex((line) => line.trim() === 'run: |');
+    const indent = (job[at] ?? '').indexOf('run:') + 2;
+    const body: string[] = [];
+    for (const line of job.slice(at + 1)) {
+      if (line.length - line.trimStart().length < indent) break;
+      body.push(line.slice(indent));
+    }
+    const script = body.join('\n');
+    expect(script).toContain('gh api ');
+    const run = (status: string, conclusion: string | null): string => JSON.stringify({ event: 'push', head_branch: 'main', status, conclusion, html_url: `u-${conclusion ?? status}` });
+    /** The step, with gh answering each call with the next of `answers` (the last again past the end), and sleep saying how long. */
+    const outcome = (answers: string[]): { status: number | null; slept: number[]; said: string } => {
+      const dir = mkdtempSync(join(tmpdir(), `spec-graph-release-wait-${process.pid}-`));
+      try {
+        answers.forEach((answer, i) => writeFileSync(join(dir, String(i)), answer));
+        const driver = [
+          `gh() { n=$(cat "$DIR/n" 2>/dev/null || echo 0); echo $((n + 1)) > "$DIR/n"; if [ "$n" -ge ${answers.length} ]; then n=${answers.length - 1}; fi; cat "$DIR/$n"; }`,
+          'sleep() { echo "slept $1"; }',
+          'export GITHUB_STEP_SUMMARY="$DIR/summary" GITHUB_SHA=abc GITHUB_REPOSITORY=o/r',
+          'set -e',
+          script,
+        ].join('\n');
+        const bash = spawnSync('bash', ['-c', driver], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', DIR: dir } });
+        const slept = (bash.stdout ?? '').split('\n').flatMap((line) => (/^slept (\d+)$/.exec(line) === null ? [] : [Number(line.slice(6))]));
+        return { status: bash.status, slept, said: bash.stdout ?? '' };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    // Not listed yet, then running, then passed.
+    const late = outcome(['[]', '[]', `[${run('in_progress', null)}]`, `[${run('completed', 'success')}]`]);
+    expect([late.status, late.slept]).toEqual([0, [30, 30, 60]]);
+    // Never there: twenty waits of thirty seconds, then the failure that says so.
+    const never = outcome(['[]']);
+    expect(never.status).toBe(1);
+    expect(never.slept).toEqual(Array.from({ length: 20 }, () => 30));
+    expect(never.said).toContain('no run of a push to main, ten minutes on');
+    // Cancelled or failed: at once, and the run named.
+    for (const ended of ['cancelled', 'failure']) {
+      const one = outcome([`[${run('completed', ended)}]`]);
+      expect([one.status, one.slept], ended).toEqual([1, []]);
+      expect(one.said, ended).toContain(`${ended} u-${ended}`);
+    }
   });
 
   it('has a run of every commit main was pushed to: no push there ends the run of the one before, and nothing calls CI', () => {

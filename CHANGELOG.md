@@ -11,7 +11,23 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.27.0
+
+Every JSON document opens with the family's envelope, `tool`,
+`toolVersion`, `schemaVersion` and `command`, and the check report takes
+the family's names, `findings`, `warning` and `note`. `"idScope":
+"directory"` reads an id as its directory's, as a documentation site does; a
+register row can name the release it must be closed before, and `check
+--release` gates that release; an orientation document's `@` imports must
+exist, and its fenced shell blocks can be read for commands; and a Makefile is
+read with the files it includes. A status label may open a list item and a
+list history is read to its end; a deferred document's open items are no
+orphans, an empty anchor is the top of the document, and a SARIF rule's
+`helpUri` names the release that ran. The `github` and `gitlab` formats
+and colour are spec-core's, whose copy is at 91b3ac4, and the mutation gate is
+the family's. A script that reads the JSON reads the new names, and a Makefile
+that includes another and a history written newest first can report what they
+did not. No exit code changes.
 
 ### Breaking
 

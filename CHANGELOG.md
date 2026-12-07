@@ -153,6 +153,16 @@ records.
   found every scan and every match the same, and its benchmark read the
   scan within noise. Development only: nothing spec-graph checks or reports
   changed. Upgrading: nothing to do.
+- **The selector parser's loops and the transitive walk end under every
+  mutant.** The loops over a selector's steps and a node's predicates
+  check after each turn that the parser moved on, and the walk behind a
+  transitive step that no node enters its queue twice; each fails with an
+  internal error where it did not, which no correct parse or walk does. A
+  mutant that empties a step, drops a predicate or takes out the walk's
+  visited check fails at once where it ran out the mutation run's clock,
+  and leaves `mutation-baseline.json` (ADR-0007, amended 2026-12-07).
+  Development only: the same selectors parse and the same paths are found.
+  Upgrading: nothing to do.
 
 ### Fixed
 

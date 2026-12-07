@@ -1567,9 +1567,12 @@ steps flipped with Timeouts of the hit counter from run to run.
   coverage, recorded beside its line as spec-core's checks are.
 - **The walk** reads its queue in order and no longer takes from it, so
   the queue's length counts every node that entered it, and fails before
-  an entry that would take it to the graph's node count: a node enters
-  once, and the origin is there from the start. Its `false`, its `>` and
-  its message are equivalents.
+  an entry once that length passes the number of nodes a relation enters:
+  behind the origin, each such node enters once. The bound is what the
+  relations enter rather than what the graph holds, so it leans on
+  nothing about which relations the graph kept. Its `false` and its
+  message are equivalents; its `>=` fails the walk from a document no
+  relation enters that reaches every one a relation does.
 
 Each of the four, and every other mutant of the two checks, was replayed
 by hand against the tests that cover it, and each that is not an

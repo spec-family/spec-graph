@@ -71,6 +71,19 @@ describe('a graph built from some documents and not others', () => {
     expect(partial.in('ADR-0001')).toEqual([]);
   });
 
+  it('reaches what it holds past relations to more documents than it holds, and fails on none of them', () => {
+    // The walk's check bounds its queue by the nodes a relation enters, so
+    // relations it was given to documents it was not given count for
+    // nothing, and a walk from a document no relation enters that reaches
+    // every one that a relation does fills the queue to the bound and no
+    // further.
+    const all = [decision('0001', '0002', '0003', '0004', '0005', '0006'), decision('0002'), decision('0003'), decision('0004'), decision('0005'), decision('0006')];
+    const { nodes, edges } = graphOf(...all);
+    expect(edges).toHaveLength(5);
+    const partial = buildGraph({ nodes: new Map([...nodes].filter(([id]) => id === 'ADR-0001' || id === 'ADR-0002')), edges });
+    expect([...partial.reach('ADR-0001', []).keys()]).toEqual(['ADR-0002']);
+  });
+
   it("projects cycles past an item whose document it does not hold", () => {
     // An item left without its document stands for itself in the projection,
     // rather than taking the search down with it.

@@ -126,15 +126,17 @@ export function buildGraph(input: {
             if (!paths.has(id)) paths.set(id, path);
             continue;
           }
-          // A node enters the queue once, the first time a path reaches it,
-          // and the origin is there from the start, so before an entry the
-          // queue holds fewer entries than the graph has nodes. One more is
-          // the walk's fault: a node queued twice, which on a cycle queues it
-          // without end and would hang the run. It fails here instead.
-          // mutation-equivalent next-line ConditionalExpression `queue.length >= nodes.size` -> `false`: the queue stays shorter than the node count, so the check never holds
-          // mutation-equivalent next-line EqualityOperator `queue.length >= nodes.size` -> `queue.length > nodes.size`: the queue stays shorter than the node count, so it never reaches it either
-          // mutation-equivalent next-line StringLiteral `` `internal: the walk from ${id} queued ${edge.to} twice` `` -> ```` `` ````: the queue stays shorter than the node count, so the error is never thrown
-          if (queue.length >= nodes.size) throw new Error(`internal: the walk from ${id} queued ${edge.to} twice`);
+          // Behind the origin, the queue holds each node a relation enters at
+          // most once, the first time a path reaches it, and this one is
+          // another: so before an entry the queue holds no more entries than
+          // there are nodes a relation enters. One more is the walk's fault: a
+          // node queued twice, which on a cycle queues it without end and
+          // would hang the run. It fails here instead. The bound is what the
+          // relations enter, not what the graph holds, so that it leans on
+          // nothing about which relations the graph kept.
+          // mutation-equivalent next-line ConditionalExpression `queue.length > incoming.size` -> `false`: the queue never holds more entries than there are nodes a relation enters, so the check never holds
+          // mutation-equivalent next-line StringLiteral `` `internal: the walk from ${id} queued ${edge.to} twice` `` -> ```` `` ````: the queue never holds more entries than there are nodes a relation enters, so the error is never thrown
+          if (queue.length > incoming.size) throw new Error(`internal: the walk from ${id} queued ${edge.to} twice`);
           pathTo.set(edge.to, path);
           paths.set(edge.to, path);
           queue.push(edge.to);

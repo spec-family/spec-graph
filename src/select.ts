@@ -114,7 +114,7 @@ export function parseQuery(source: string): QuerySpec {
   const start = parser.parseNodeMatcher();
   const steps: StepSpec[] = [];
   parser.skipSpace();
-  while (!parser.atEnd()) {
+  for (let reached = parser.movedOn(-1); reached < source.length; reached = parser.movedOn(reached)) {
     steps.push(parser.parseStep());
     parser.skipSpace();
   }
@@ -129,8 +129,22 @@ class Parser {
     this.source = source;
   }
 
-  atEnd(): boolean {
-    return this.position >= this.source.length;
+  /**
+   * The position, once it has moved on past `reached`. A loop of the parser
+   * reads where it stands from here, before its first turn and after each
+   * one. Each turn reads a step or a predicate, which takes a character at
+   * least, so how far the parser has reached grows from turn to turn, and a
+   * turn that has not moved it is the parser's fault. It fails here, where a
+   * loop without an end would hang the run: a step or a predicate read as
+   * taking no characters. An emptied check stops the loop at once.
+   */
+  movedOn(reached: number): number {
+    // mutation-equivalent next-line ConditionalExpression `!(this.position > reached)` -> `false`: each turn moves on, so the check never holds
+    // mutation-equivalent next-line ConditionalExpression `this.position > reached` -> `true`: each turn moves on, so `this.position > reached` always holds
+    // mutation-equivalent next-line EqualityOperator `this.position > reached` -> `this.position >= reached`: each turn moves on, so `this.position` never equals `reached`
+    // mutation-equivalent next-line StringLiteral `` `internal: the selector parser made no progress at ${this.position}` `` -> ```` `` ````: each turn moves on, so the error is never thrown
+    if (!(this.position > reached)) throw new Error(`internal: the selector parser made no progress at ${this.position}`);
+    return this.position;
   }
 
   skipSpace(): void {
@@ -159,7 +173,7 @@ class Parser {
     }
 
     const predicates: Predicate[] = [];
-    while (this.source[this.position] === '[') predicates.push(this.parsePredicate());
+    for (let reached = this.movedOn(-1); this.source[reached] === '['; reached = this.movedOn(reached)) predicates.push(this.parsePredicate());
     return { kind, predicates };
   }
 

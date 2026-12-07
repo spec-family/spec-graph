@@ -1547,6 +1547,34 @@ round 29 this repository had 114 new ones before a release.
 
 The first baseline is the full run of this change's branch.
 
+### 2026-12-07: the loops end under every mutant
+
+The gate fails a Timeout of Stryker's clock, and four entries of the
+baseline were ones: three loops of the selector parser in `src/select.ts`,
+over a selector's steps with its body emptied, over a node's predicates
+with its `push` taken out, and over the steps again with `parseStep`
+emptied, and the walk behind a transitive step in `src/graph.ts`, with its
+visited check made `false`. Each ran out the clock in a full run, the
+walk because each turn copies a path that grows, and the two loops over the
+steps flipped with Timeouts of the hit counter from run to run.
+
+- **The parser's loops** read where they stand from `movedOn(reached)`,
+  before the first turn and after each, which fails with an internal error
+  unless the position has passed the last turn's: each turn reads a step or
+  a predicate, a character at least. The loops' conditions read the
+  position it returns, so an emptied check stops them at once. Its `false`,
+  its inner `true` and `>=` are equivalents, and its message has no
+  coverage, recorded beside its line as spec-core's checks are.
+- **The walk** reads its queue in order and no longer takes from it, so
+  the queue's length counts every node that entered it, and fails before
+  an entry that would take it to the graph's node count: a node enters
+  once, and the origin is there from the start. Its `false`, its `>` and
+  its message are equivalents.
+
+Each of the four, and every other mutant of the two checks, was replayed
+by hand against the tests that cover it, and each that is not an
+equivalent failed within two seconds.
+
 ## Open Questions
 
 - [x] Should the `Regex` mutator be scoped? At 57.9% it was among the weakest.

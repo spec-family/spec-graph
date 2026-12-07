@@ -859,14 +859,6 @@
   },
   {
    "file": "src/graph.ts",
-   "mutator": "ConditionalExpression",
-   "original": "pathTo.has(edge.to) && edge.to !== id",
-   "replacement": "false",
-   "kind": "clock",
-   "count": 1
-  },
-  {
-   "file": "src/graph.ts",
    "mutator": "EqualityOperator",
    "original": "frame.next < frame.children.length",
    "replacement": "frame.next <= frame.children.length",
@@ -1939,22 +1931,6 @@
   },
   {
    "file": "src/select.ts",
-   "mutator": "BlockStatement",
-   "original": "{ const rest = this.source.slice(this.position); // The forward form is lazy because its terminator is two characters (`->`), // which cannot be confused with the hyphen inside `delegates-to`. The // backward terminator is a single `-`, so it must be greedy and backtrack: // matching lazily would read `<-delegates-to-` as the relation `delegates`. const forward = /^(-|=)([A-Za-z,*-]*?)(->|=>)/.exec(rest); const backward = /^(<-|<=)([A-Za-z,*-]*)(-|=)(?=\\s|$|[A-Za-z*[])/.exec(rest); // Both are anchored where the step starts and open with different // characters, so at most one of them matches. if (forward) { const transitive = (forward[1] as string) === '='; const closing = forward[3] as string; if ((closing === '=>') !== transitive) { throw new QueryError('mismatched arrow: use -kind-> for one hop or =kind=> for transitive', this.position); } const kinds = this.parseKinds(forward[2] as string, this.position + 1); this.position += (forward[0] as string).length; return { direction: 'out', kinds, transitive, node: this.parseNodeMatcher() }; } if (backward) { const transitive = (backward[1] as string) === '<='; const closing = backward[3] as string; if ((closing === '=') !== transitive) { throw new QueryError('mismatched arrow: use <-kind- for one hop or <=kind= for transitive', this.position); } const kinds = this.parseKinds(backward[2] as string, this.position + 2); this.position += (backward[0] as string).length; return { direction: 'in', kinds, transitive, node: this.parseNodeMatcher() }; } throw new QueryError( 'expected a relation step such as -delegates-to->, <-assumes- or =supersedes=>', this.position, ); }",
-   "replacement": "{}",
-   "count": 1,
-   "kind": "clock"
-  },
-  {
-   "file": "src/select.ts",
-   "mutator": "BlockStatement",
-   "original": "{ steps.push(parser.parseStep()); parser.skipSpace(); }",
-   "replacement": "{}",
-   "kind": "clock",
-   "count": 1
-  },
-  {
-   "file": "src/select.ts",
    "mutator": "BooleanLiteral",
    "original": "false",
    "replacement": "true",
@@ -1967,14 +1943,6 @@
    "original": "patterns.set(source, compiled);",
    "replacement": ";",
    "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/select.ts",
-   "mutator": "CallExpression",
-   "original": "predicates.push(this.parsePredicate());",
-   "replacement": ";",
-   "kind": "clock",
    "count": 1
   },
   {

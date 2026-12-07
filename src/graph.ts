@@ -114,8 +114,9 @@ export function buildGraph(input: {
       const queue: string[] = [id];
       const pathTo = new Map<string, readonly Edge[]>([[id, EMPTY_EDGES]]);
 
-      while (queue.length > 0) {
-        const current = queue.shift() as string;
+      // The walk reads the queue in order and never takes from it, so the
+      // queue's length counts every node that has entered it.
+      for (const current of queue) {
         const prefix = pathTo.get(current) as readonly Edge[];
         for (const edge of filter(outgoing.get(current), kinds)) {
           if (pathTo.has(edge.to) && edge.to !== id) continue;
@@ -125,6 +126,15 @@ export function buildGraph(input: {
             if (!paths.has(id)) paths.set(id, path);
             continue;
           }
+          // A node enters the queue once, the first time a path reaches it,
+          // and the origin is there from the start, so before an entry the
+          // queue holds fewer entries than the graph has nodes. One more is
+          // the walk's fault: a node queued twice, which on a cycle queues it
+          // without end and would hang the run. It fails here instead.
+          // mutation-equivalent next-line ConditionalExpression `queue.length >= nodes.size` -> `false`: the queue stays shorter than the node count, so the check never holds
+          // mutation-equivalent next-line EqualityOperator `queue.length >= nodes.size` -> `queue.length > nodes.size`: the queue stays shorter than the node count, so it never reaches it either
+          // mutation-equivalent next-line StringLiteral `` `internal: the walk from ${id} queued ${edge.to} twice` `` -> ```` `` ````: the queue stays shorter than the node count, so the error is never thrown
+          if (queue.length >= nodes.size) throw new Error(`internal: the walk from ${id} queued ${edge.to} twice`);
           pathTo.set(edge.to, path);
           paths.set(edge.to, path);
           queue.push(edge.to);

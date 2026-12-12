@@ -11,6 +11,25 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+A register row's phase is read from its status word alone.
+
+### Changed
+
+- **A register row's phase is the term its status cell opens with**
+  (ADR-0027, amended 2026-12-12). A row was read whole, so a word in a slug
+  it cited or in the commit message it named could retire it:
+  `` done: [`x-fail-closed`](rules/x.md#x-fail-closed) `` was retired by
+  `closed`, and ghost-handover and stale-premise passed it by. Now nothing
+  after the opening term is read, and the row is active. A row that opens
+  with no status term, `Partially accepted` or `Now superseded`, has no
+  phase where it took one from a later word: what the row says first is its
+  status, and a phase read from its note is a guess (ADR-0006). A
+  document's status, and a heading's in a register, are read whole as
+  before. `work in progress`, `in review` and `under review` are status
+  terms of their own, read as draft as they were.
+
 ## 0.28.0
 
 A register row can carry its key as an explicit anchor, which GitHub and

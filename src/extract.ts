@@ -29,7 +29,7 @@ import {
   ID_KEYS,
   NOT_A_FAMILY_OF_DOCUMENTS,
 } from './identity.js';
-import { isStatusHeading, isTemplateFile, opensRetired, phaseFromPath, phaseOf, STATUS_KEYS, supersessionTargetsIn } from './lifecycle.js';
+import { isStatusHeading, isTemplateFile, opensRetired, phaseFromPath, phaseOf, rowPhaseOf, STATUS_KEYS, supersessionTargetsIn } from './lifecycle.js';
 import {
   anchorsOf,
   renderedAnchorsOf,
@@ -1089,7 +1089,8 @@ function buildRegion(context: RegionInput): BuiltRegion {
     : region.status
       ? at(region.status.start, region.status.end)
       : null;
-  const declaredPhase = phaseOf(rawStatus);
+  // A row's phase is its status word's, never its note's (ADR-0027).
+  const declaredPhase = region.row !== null ? rowPhaseOf(rawStatus) : phaseOf(rawStatus);
 
   const document: DocumentNode = {
     id: identity.id,

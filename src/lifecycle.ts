@@ -137,6 +137,11 @@ const VOCABULARY: readonly (readonly [Phase, readonly string[]])[] = [
       'prospective',
       'wip',
       'in-progress',
+      // Read as `in-progress` and `review` inside them too, but a register row's
+      // phase is the term its status opens with, and these open with none other.
+      'work-in-progress',
+      'in-review',
+      'under-review',
       'review',
       'reviewing',
       'discussion',
@@ -252,6 +257,23 @@ export function phaseOf(raw: string | null | undefined): Phase {
 }
 
 /**
+ * The phase of a register row's status: the term of the table its status
+ * cell opens with, and nothing after it (ADR-0027, amended 2026-12-12).
+ *
+ * A row's status is the word its cell opens with; what follows is its note,
+ * which cites what the row changed and the commit that changed it. Read
+ * whole, a `done:` row citing `release-blockers-fail-closed` was retired
+ * by the `closed` of the slug it cites, and `done (commit "Closed the gap")`
+ * by its commit's message, since the table tries retirement first. The
+ * opening term is read through emphasis, emoji, dates and struck text, as
+ * every status is, and as words: `in progress` opens with `in-progress`.
+ * A row that opens with no term, `Partially accepted`, reads as none.
+ */
+export function rowPhaseOf(raw: string | null | undefined): Phase {
+  return openingOf(raw)?.[0] ?? 'unknown';
+}
+
+/**
  * The words that set a document aside rather than end it: its work is
  * paused, not dropped (ADR-0003, amended 2026-12-06). A document that says
  * one is retired, and takes no new work, but its open items are not
@@ -269,6 +291,20 @@ const SET_ASIDE: ReadonlySet<string | undefined> = new Set(['postponed', 'deferr
  */
 export function isSetAside(raw: string | null | undefined): boolean {
   return SET_ASIDE.has(readingOf(raw)?.[1]);
+}
+
+/**
+ * The phase and the term of the table a status opens with, whole words of
+ * it. No term opens one of another phase (`tests/lifecycle-vocabulary.test.ts`
+ * holds it), so the first found gives the phase.
+ */
+function openingOf(raw: string | null | undefined): readonly [Phase, string] | null {
+  if (raw === null || raw === undefined || isTemplateChoice(raw)) return null;
+  const opening = `${normaliseStatus(raw).replace(/ /g, '-')}-`;
+  for (const [phase, terms] of VOCABULARY) {
+    for (const term of terms) if (opening.startsWith(`${term}-`)) return [phase, term];
+  }
+  return null;
 }
 
 /** The phase a status is read as, and the word of the table it is read by. */

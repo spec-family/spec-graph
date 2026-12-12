@@ -41,7 +41,12 @@ whole clause names, and is reported only where prose would be.
 Findings point at the declaring cell, not at the file. A cell that is empty or
 holds only a placeholder — `-`, `—`, `n/a`, `none`, `nil`, `TBD` — says nothing.
 A status cell is read as a status line under a heading is, so
-`Superseded by ADR-0003` there names the row's successor.
+`Superseded by ADR-0003` there names the row's successor. A row's phase is
+read from the term its status cell opens with and nothing after it, so the
+slugs it cites, the commit it names and its note never move it:
+`` done: [`x-fail-closed`](rules/x.md#x-fail-closed) `` is active. A row that opens
+with no term, `Partially accepted`, has no phase (ADR-0027, amended
+2026-12-12).
 
 A row is named by its ID column, and a title is only a title:
 

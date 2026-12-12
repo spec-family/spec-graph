@@ -119,7 +119,7 @@ describe('reading the command line', () => {
     // The list ends at the first empty line; the paragraphs after it name options in prose.
     const block = HELP.slice(start, HELP.indexOf('\n\n', start));
     const listed = [...block.matchAll(/^ {2}(?:-[a-z], )?(--[a-z-]+)(?: \/ (--[a-z-]+))?/gm)].flatMap((line) => line.slice(1).filter((name) => name !== undefined));
-    expect(listed).toHaveLength(26);
+    expect(listed).toHaveLength(27);
     const unknown = (option: string): boolean => {
       try {
         parseArgs([option], '/repo');
@@ -160,6 +160,7 @@ describe('reading the command line', () => {
       '--family': ['ADR', 'RFC'],
       '--ignore-family': ['ADR', 'RFC'],
       '--history': ['a', 'b'],
+      '--anchors': ['any', 'rendered'],
       '--baseline': ['a.json', 'b.json'],
       '--record-baseline': ['a.json', 'b.json'],
       '--format': ['json', 'human'],
@@ -184,7 +185,7 @@ describe('reading the command line', () => {
       expect(usage(twice).message, option).toBe(`${option} is given "${first}" and "${second}", and takes one value: give one of the two`);
       expect(usage([...twice, '--help']).message, option).toBe(usage(twice).message);
     }
-    expect(once).toEqual(['--root', '--baseline', '--record-baseline', '--format', '--graph-format', '--max', '--max-warnings', '--release']);
+    expect(once).toEqual(['--root', '--anchors', '--baseline', '--record-baseline', '--format', '--graph-format', '--max', '--max-warnings', '--release']);
   });
 
   it('takes an option beside the opposite of another, and names the pair whose first half comes first', () => {

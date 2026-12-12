@@ -382,6 +382,7 @@ describe('an option given to a command that does not read it', () => {
     '--root': ['docs'],
     '--ignore': ['drafts'],
     '--history': ['JOURNAL.md'],
+    '--anchors': ['rendered'],
     '--ignore-ref': ['trap *'],
     '--family': ['ADR'],
     '--ignore-family': ['RFC'],
@@ -465,7 +466,7 @@ describe('an option given to a command that does not read it', () => {
 });
 
 describe('a value that reads as an option', () => {
-  const VALUED = ['--root', '--ignore', '--ignore-ref', '--family', '--ignore-family', '--history', '--baseline', '--record-baseline', '--format', '--rule', '--max', '--max-warnings'];
+  const VALUED = ['--root', '--ignore', '--ignore-ref', '--family', '--ignore-family', '--history', '--anchors', '--baseline', '--record-baseline', '--format', '--rule', '--max', '--max-warnings'];
 
   it('is refused by every option that takes a value, in the same words', () => {
     for (const flag of VALUED) {

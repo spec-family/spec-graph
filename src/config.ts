@@ -68,6 +68,12 @@ export interface SpecGraphConfig {
    * as a documentation site reads a page's (ADR-0033).
    */
   readonly idScope?: 'repository' | 'directory' | undefined;
+  /**
+   * What an `#anchor` binds to: `"any"`, the default, everything spec-graph
+   * knows to name a place by, or `"rendered"`, only what GitHub and Forgejo
+   * render as an anchor (ADR-0034).
+   */
+  readonly anchors?: 'any' | 'rendered' | undefined;
   /** Path to the accepted-debt baseline, relative to the root. See ADR-0012. */
   readonly baseline?: string | undefined;
   /** Fail when a baseline entry no longer occurs. See ADR-0012. */
@@ -294,6 +300,12 @@ function readFields(raw: Record<string, unknown>, source: string): LoadedConfig 
     else problems.push(`${source}: "idScope" must be "repository", every id the repository's, or "directory", an id that is no family's number its directory's`);
   }
 
+  if (raw['anchors'] !== undefined) {
+    const value = raw['anchors'];
+    if (value === 'any' || value === 'rendered') config.anchors = value;
+    else problems.push(`${source}: "anchors" must be "any", every anchor spec-graph knows, or "rendered", only what GitHub and Forgejo render as one`);
+  }
+
   if (raw['baseline'] !== undefined) {
     if (typeof raw['baseline'] !== 'string' || raw['baseline'].trim().length === 0) {
       problems.push(`${source}: "baseline" must be a path`);
@@ -428,6 +440,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'historyPatterns',
   'ignoreStatus',
   'idScope',
+  'anchors',
   'baseline',
   'ratchet',
   'rules',

@@ -19,6 +19,8 @@ spec-graph diff <before> <after>     Compare two JSON graph exports.
 --ignore-family <name>  Families that are never citations (repeatable, one
                         name each time)
 --history <glob>        Files that log decisions rather than making them
+--anchors <mode>        any (default) | rendered: only what GitHub and
+                        Forgejo render binds an #anchor (ADR-0034)
 --baseline <file>       Accept these findings; report only what is new
 --record-baseline <f>   Write today's findings as accepted debt, exit 0
 --ratchet               Also fail when a baseline entry no longer occurs
@@ -148,7 +150,7 @@ into the file.
 | Option | Read by |
 | --- | --- |
 | `--root`, `--verbose` | `check`, `query`, `graph`, `rules` |
-| `--ignore`, `--history` | `check`, `query`, `graph` |
+| `--ignore`, `--history`, `--anchors` | `check`, `query`, `graph` |
 | `--format` | `check`, `query`, `diff` |
 | `--graph-format`, `--documents-only` | `graph` |
 | `--explain` | `rules` |

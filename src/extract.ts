@@ -32,6 +32,7 @@ import {
 import { isStatusHeading, isTemplateFile, opensRetired, phaseFromPath, phaseOf, STATUS_KEYS, supersessionTargetsIn } from './lifecycle.js';
 import {
   anchorsOf,
+  renderedAnchorsOf,
   findClaims,
   findCommitReferences,
   isMarkdownLine,
@@ -126,6 +127,8 @@ export interface ExtractedDocument {
   readonly misreadKeys: readonly MisreadKey[];
   /** Heading slugs and GitHub's anchors, for resolving `#anchor` references into this document. */
   readonly anchors: ReadonlySet<string>;
+  /** The anchors GitHub and Forgejo render, as written, which `"anchors": "rendered"` binds to alone (ADR-0034). */
+  readonly renderedAnchors: ReadonlySet<string>;
   /**
    * The commits the file names, each with the node it is written in. Held by
    * the file's own extraction alone, since its regions are in the same text
@@ -992,6 +995,7 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
   const ownReferences = allReferences.filter((reference) => belongsTo(reference, identity.id, allItems));
   const misreadKeys = misreadRelationKeys(byKey, identity.id, at);
   const anchors = anchorsOf(scanned.headings, scanned.masks.structure);
+  const renderedAnchors = renderedAnchorsOf(scanned.headings, scanned.masks.structure);
 
   const filled = subSpecifications.map((spec) => ({
     ...spec.extracted,
@@ -1011,6 +1015,7 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
     problems,
     misreadKeys,
     anchors,
+    renderedAnchors,
     commits,
     row: null,
     protocols: protocols.map((protocol) => protocol.protocol),
@@ -1105,10 +1110,10 @@ function buildRegion(context: RegionInput): BuiltRegion {
     frontMatter: inherited,
   };
 
-  const anchors = anchorsOf(
-    scanned.headings.filter((h) => h.start >= region.start && h.start < region.end),
-    scanned.masks.structure.slice(region.start, region.end),
-  );
+  const headings = scanned.headings.filter((h) => h.start >= region.start && h.start < region.end);
+  const structure = scanned.masks.structure.slice(region.start, region.end);
+  const anchors = anchorsOf(headings, structure);
+  const renderedAnchors = renderedAnchorsOf(headings, structure);
 
   // Relations a table declares by column, typed by the header the author wrote.
   // A target the cell lists is as deliberate as front matter. A clause of
@@ -1143,6 +1148,7 @@ function buildRegion(context: RegionInput): BuiltRegion {
       // there is one file however many regions it holds.
       misreadKeys: [],
       anchors,
+      renderedAnchors,
       commits: [],
       protocols: [],
       figures: [],

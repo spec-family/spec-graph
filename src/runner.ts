@@ -73,6 +73,8 @@ export interface AnalyseOptions {
   readonly ignoreStatus?: boolean | readonly string[] | undefined;
   /** Whose an id is that is no family's number: the repository's, or its file's directory's (ADR-0033). */
   readonly idScope?: 'repository' | 'directory' | undefined;
+  /** What an `#anchor` binds to: everything, or only what a forge renders (ADR-0034). */
+  readonly anchors?: 'any' | 'rendered' | undefined;
   readonly severities?: Partial<Record<AnyRuleId, Severity>> | undefined;
   /** Conventions the repository wrote for itself. See ADR-0016. */
   readonly projectRules?: readonly ProjectRule[] | undefined;
@@ -187,6 +189,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
       severities: options.severities,
       projectRules: options.projectRules,
       maxRelated: options.maxRelated,
+      anchors: options.anchors,
     }),
     walked.map((file) => file.path),
     started,
@@ -215,6 +218,8 @@ export interface AnalyseSourcesOptions extends RuleOptions {
   readonly isStatusUnread?: ((path: string) => boolean) | undefined;
   /** Whose an id is that is no family's number: the repository's, or its file's directory's (ADR-0033). */
   readonly idScope?: 'repository' | 'directory' | undefined;
+  /** What an `#anchor` binds to: everything, or only what a forge renders (ADR-0034). */
+  readonly anchors?: 'any' | 'rendered' | undefined;
   /** The labels of the claims a path holds, with what each means, or nothing where it holds none. */
   readonly claimsIn?: ((path: string) => ReadonlyMap<string, Disposition> | undefined) | undefined;
 }
@@ -397,6 +402,7 @@ function analyseExtracted(extracted: readonly ExtractedDocument[], options: Anal
     isOversized: options.isOversized,
     isIgnoredReference: options.isIgnoredReference,
     isIgnoredFamily: options.isIgnoredFamily,
+    anchors: options.anchors,
   });
   const graph = buildGraph({ nodes: corpus.nodes, edges: corpus.edges });
   const diagnostics = runRules(graph, corpus, { ...options, pathExists });

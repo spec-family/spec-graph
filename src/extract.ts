@@ -1153,7 +1153,10 @@ function buildRegion(context: RegionInput): BuiltRegion {
       row:
         region.row === null
           ? null
-          : { cells: region.cells!.map((cell) => ({ header: cell.header, text: cell.text, at: at(cell.start, cell.end) })) },
+          : {
+              cells: region.cells!.map((cell) => ({ header: cell.header, text: cell.text, at: at(cell.start, cell.end) })),
+              anchor: region.anchor === undefined ? null : { id: region.anchor.id, key: region.anchor.key, names: region.anchor.names, at: at(region.anchor.start, region.anchor.end) },
+            },
       identity,
       scanned,
       subSpecifications: [],

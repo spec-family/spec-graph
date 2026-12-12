@@ -79,6 +79,7 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'duplicate-key': 'error',
   'unknown-register-status': 'error',
   'incomplete-register-row': 'error',
+  'mismatched-row-anchor': 'warn',
   'malformed-release-target': 'warn',
   'unmet-release-target': 'error',
   'incomplete-protocol': 'error',
@@ -112,6 +113,7 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'duplicate-key': 'a configured register gives a key to a second row, which the graph leaves out',
   'unknown-register-status': 'a row of a configured register has a status the configuration does not know',
   'incomplete-register-row': 'a row of a configured register lacks what its status asks for',
+  'mismatched-row-anchor': 'a row of a configured register opens its key cell with an anchor that is not its key',
   'malformed-release-target': 'a row of a configured register opens a release target that does not read as (before vX.Y.Z)',
   'unmet-release-target': 'under check --release, an open row of a configured register must be closed before that release',
   'incomplete-protocol': 'a measurement protocol lacks a field the configuration asks of it',
@@ -154,6 +156,7 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'duplicate-key': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'unknown-register-status': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'incomplete-register-row': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
+  'mismatched-row-anchor': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'malformed-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'unmet-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'incomplete-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
@@ -988,6 +991,17 @@ function registerFindings(corpus: ResolvedCorpus, options: RuleOptions, emit: Em
     }));
   }
   for (const row of registerRows(corpus, check)) {
+    const anchor = corpus.rows.get(row.id)!.anchor;
+    if (anchor !== null && !anchor.names) {
+      emit('mismatched-row-anchor', () => ({
+        message: `"${row.id}" opens its key cell with the anchor "${anchor.id}", which is not its key, so a link to #${anchor.id} reaches the file and not the row`,
+        at: anchor.at,
+        nodes: [row.id],
+        target: anchor.id,
+        related: [],
+        hint: `write the key as the anchor, <a id="${anchor.key}"></a>: a link to #${anchor.key} then reaches the row, on GitHub and Forgejo too`,
+      }));
+    }
     const word = statusWord(row.rawStatus);
     const status = check.statuses.get(word);
     releaseFindings(row, word, status?.closes === true, check, emit);

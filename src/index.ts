@@ -118,7 +118,7 @@ export {
   sectionPathAt,
 } from './extract.js';
 export { findSpecificationRegions, readRegionStatus, regionAt } from './sections.js';
-export type { RegionStatus, SpecificationRegion } from './sections.js';
+export type { RegionStatus, RowAnchor, SpecificationRegion } from './sections.js';
 export type { Classification, ExtractedDocument, ExtractInput, ReferenceCandidate } from './extract.js';
 
 export { resolveCorpus, documentOf } from './resolve.js';

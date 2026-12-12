@@ -155,6 +155,13 @@ interface Index {
    * what an anchor into a register names, `register.md#refund-limit` its row.
    */
   readonly regionsOf: Map<string, Map<string, string>>;
+  /**
+   * The register rows inside each file that name themselves by an explicit
+   * anchor, by the anchor in lower case: `review.md#refund-limit` reaches
+   * the row whose key cell opens with `<a id="refund-limit"></a>` before the
+   * file's own anchor of that name (ADR-0027, amended 2026-12-12).
+   */
+  readonly rowAnchorsOf: Map<string, Map<string, string>>;
 }
 
 /** Resolves every extracted reference against the whole corpus. */
@@ -329,6 +336,7 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
     itemIds: new Set(),
     familyOf: new Map(),
     regionsOf: new Map(),
+    rowAnchorsOf: new Map(),
   };
 
   for (const entry of extracted) {
@@ -377,12 +385,19 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
 
     for (const item of entry.items) index.itemIds.add(item.id);
     const regions = new Map<string, string>();
+    const rowAnchors = new Map<string, string>();
     for (const region of entry.subSpecifications) {
-      // The first to declare an id keeps it, as the graph keeps the first.
+      // The first to declare an id keeps it, as the graph keeps the first,
+      // and the first row to name itself by an anchor keeps the anchor.
       const key = region.document.id.toLowerCase();
       if (!regions.has(key)) regions.set(key, region.document.id);
+      const anchor = region.row?.anchor;
+      if (anchor?.names !== true) continue;
+      const folded = anchor.id.toLowerCase();
+      if (!rowAnchors.has(folded)) rowAnchors.set(folded, region.document.id);
     }
     index.regionsOf.set(id, regions);
+    index.rowAnchorsOf.set(id, rowAnchors);
   }
 
   // A bucket seeded with anything but the empty list would hold a spelling no
@@ -792,7 +807,12 @@ function bindAnchor(
   // broken reference. Read as written first, so an anchor that holds a `%`
   // of its own still binds as it did.
   const decoded = percentDecoded(anchor);
+  // A row's explicit anchor is also in the file's anchors, which would bind
+  // the link to the file: the row is asked first.
+  const rowAnchors = index.rowAnchorsOf.get(documentId)!;
   for (const spelling of decoded === null ? [anchor] : [anchor, decoded]) {
+    const row = rowAnchors.get(spelling.toLowerCase());
+    if (row !== undefined) return makeEdge(candidate, row);
     const itemId = `${documentId}#${spelling}`;
     if (index.itemIds.has(itemId)) return makeEdge(candidate, itemId);
     if (anchors.has(spelling.toLowerCase())) return makeEdge(candidate, documentId);

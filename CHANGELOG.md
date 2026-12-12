@@ -11,6 +11,30 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+A register row can carry its key as an explicit anchor, which GitHub and
+Forgejo render where they give a table row none, and a link to the anchor
+reaches the row. A repository that writes no such anchor sees no change.
+
+### Changed
+
+- **A row's explicit anchor names the row** (ADR-0027, amended 2026-12-12).
+  A key cell that opens with an empty element carrying an `id`, or a `name`
+  on an `<a>`, `` | <a id="refund-limit"></a>`refund-limit` | ``, keeps its
+  key without the element, where the row's id used to be
+  `<a id="refund-limit"></a>refund-limit`; and where the element's id is the
+  key as written, `review.md#refund-limit` reaches the row before the file's
+  own anchor of that name, where it reached the file. A register with such
+  rows sees its citations of them move from the file to the rows, and a
+  `diff` against a 0.27.0 export shows the rows under their keys again.
+
+### Added
+
+- **`mismatched-row-anchor`**, a warning: a row of a configured register
+  whose key cell opens with an anchor that is not its key, in its case. The
+  anchor stays the file's, as any `id` is, and a link to it reaches the file.
+
 ## 0.27.0
 
 Every JSON document opens with the family's envelope, `tool`,

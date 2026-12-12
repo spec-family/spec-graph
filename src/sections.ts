@@ -27,6 +27,7 @@ import { isStatusHeading } from './lifecycle.js';
 import {
   isMarkdownLine,
   isOnlyComment,
+  leadingAnchor,
   type Heading,
   type Range,
   type ScannedDocument,
@@ -86,6 +87,24 @@ export interface SpecificationRegion {
   readonly claimed: readonly Range[];
   /** Every cell of the row under a header, by the header, for a region that is a table's row; none for a heading's. */
   readonly cells?: readonly RegionCell[] | undefined;
+  /** The anchor a table row's key cell opens with, where it opens with one. */
+  readonly anchor?: RowAnchor | undefined;
+}
+
+/**
+ * An explicit anchor at the start of a register row's key cell (ADR-0027,
+ * amended 2026-12-12). It names the row when its id is the rest of the cell
+ * exactly, the key as written with or without its code span; any other is the
+ * file's, as every `id` is.
+ */
+export interface RowAnchor {
+  readonly id: string;
+  /** The key as written, without the code span it may be written in. */
+  readonly key: string;
+  readonly names: boolean;
+  /** Offsets of the key cell, where a finding about the anchor stands. */
+  readonly start: number;
+  readonly end: number;
 }
 
 /** A cell of a register's row, read flat, with where it stands. */
@@ -262,7 +281,11 @@ export function findTableRegions(scanned: ScannedDocument): SpecificationRegion[
     for (const row of table.rows) {
       const idCell = row.cells[schema.id];
       if (!idCell) continue;
-      const id = flatten(idCell.text);
+      // The anchor is markup and the key is what the cell shows, so a register
+      // reads the same with row anchors and without them.
+      const anchor = leadingAnchor(idCell.text);
+      const key = anchor === null ? idCell.text : anchor.rest.trim();
+      const id = flatten(key);
       // A row is named by its id cell or not at all. An empty one, a
       // placeholder, or punctuation alone - `?` for a row nobody has numbered
       // yet - names nothing, and a region with no name fell back to the file's:
@@ -317,6 +340,7 @@ export function findTableRegions(scanned: ScannedDocument): SpecificationRegion[
         claimed,
         // A cell past the last header is under none, so no status can ask for it.
         cells: row.cells.slice(0, table.headers.length).map((cell, column) => ({ header: flatten(table.headers[column]!.text), text: flatten(cell.text), start: cell.start, end: cell.end })),
+        anchor: anchor === null ? undefined : rowAnchor(anchor.id, key, idCell),
       });
     }
   }
@@ -467,6 +491,14 @@ function splitTargets(cell: TableCell): { text: string; start: number; end: numb
 function isListed(piece: string): boolean {
   return parsePrefixedRef(piece) !== null || /^[^\s]*[\d./][^\s]*$/.test(piece);
 }
+
+function rowAnchor(id: string, key: string, cell: TableCell): RowAnchor {
+  const written = CODE_SPAN.exec(key)?.[1] ?? key;
+  return { id, key: written, names: id === written, start: cell.start, end: cell.end };
+}
+
+/** A key written as one code span, `refund-limit`: what is between the backticks. */
+const CODE_SPAN = /^`([^`]+)`$/;
 
 /** Reduces a cell to its text: link labels rather than link syntax. */
 function flatten(text: string): string {

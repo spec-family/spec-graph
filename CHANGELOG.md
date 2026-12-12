@@ -11,13 +11,16 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.28.0
 
 A register row can carry its key as an explicit anchor, which GitHub and
 Forgejo render where they give a table row none, and a link to the anchor
-reaches the row. `"anchors": "rendered"`, or `--anchors rendered`, binds an
-anchor only to what those forges render. A repository that writes no row
-anchor and sets neither sees no change.
+reaches the row; one whose anchor is not its key is
+`mismatched-row-anchor`, a warning. `"anchors": "rendered"`, or
+`--anchors rendered`, binds an anchor only to what those forges render.
+The mutation gate's scripts follow spec-core 488c1b4, which reruns a
+mutant stopped on time alone before its stop counts. A repository that
+writes no row anchor and sets neither sees no change.
 
 ### Changed
 
@@ -30,6 +33,18 @@ anchor and sets neither sees no change.
   own anchor of that name, where it reached the file. A register with such
   rows sees its citations of them move from the file to the rows, and a
   `diff` against a 0.27.0 export shows the rows under their keys again.
+- **The mutation gate's scripts follow spec-core 488c1b4: a stop on time
+  alone is rerun before it counts.** After its first pass, each shard of a
+  mutation run reruns alone, with every time limit four times wider, the
+  mutants Stryker's clock stopped and those an equivalence comment names
+  that a test's own time limit killed, and takes each rerun's result; a
+  mutant whose rerun does not finish keeps its first.
+  `vitest.mutation.config.ts` multiplies its bounds by
+  `MUTATION_LIMIT_FACTOR`, which the rerun sets, and the report counts
+  kills by their evidence and the stops the rerun overturned (spec-core's
+  ADR-0010, 2026-12-12; ADR-0007, amended 2026-12-12). Development
+  tooling only: nothing spec-graph checks or reports changed. Upgrading:
+  nothing to do.
 
 ### Added
 

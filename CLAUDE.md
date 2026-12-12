@@ -66,7 +66,12 @@ fix reads as if it had failed.
 ADR-0007, amended 2026-12-06). A pull request runs the mutants of the lines it
 changes (the `mutation` job in `ci.yml`, which `all green` requires) and fails
 on one that no test detects and no comment explains, and on a Timeout of
-Stryker's clock. Every mutant runs weekly and before each release
+Stryker's clock.
+A stop on time alone is no verdict yet: the shard reruns it alone, with
+every limit four times wider (`MUTATION_LIMIT_FACTOR`, which
+`vitest.mutation.config.ts` multiplies its bounds by), and the rerun's
+result is the mutant's (spec-core's ADR-0010, 2026-12-12).
+Every mutant runs weekly and before each release
 (`mutation.yml`) against `mutation-baseline.json`, and fails on one the record
 does not hold. Do not run Stryker locally. For new or changed code, replay its
 likely mutants by hand: write the mutation into the source, run the test files

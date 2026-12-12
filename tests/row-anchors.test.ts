@@ -140,7 +140,7 @@ describe('mismatched-row-anchor', () => {
   const mismatches = (files: Readonly<Record<string, string>>, config?: RegistersConfig): string[] =>
     analysed(files, config)
       .diagnostics.filter((d) => d.rule === 'mismatched-row-anchor')
-      .map((d) => `${d.severity} ${d.at.file}:${d.at.span.start.line}:${d.at.span.start.column} ${d.target}: ${d.message} | ${d.hint}`);
+      .map((d) => `${d.severity} ${d.at.file}:${d.at.span.start.line}:${d.at.span.start.column} ${d.target} [${d.nodes.join(', ')}] (${d.related.length} related): ${d.message} | ${d.hint}`);
 
   it('warns at the key cell of a configured register whose anchor is not the key', () => {
     const files = {
@@ -156,9 +156,9 @@ describe('mismatched-row-anchor', () => {
     };
     const hint = (key: string): string => `write the key as the anchor, <a id="${key}"></a>: a link to #${key} then reaches the row, on GitHub and Forgejo too`;
     expect(mismatches(files)).toEqual([
-      `warn review.md:6:3 elsewhere: "refundwindow" opens its key cell with the anchor "elsewhere", which is not its key, so a link to #elsewhere reaches the file and not the row | ${hint('refund_window')}`,
-      `warn review.md:10:3 refund-note: "refund-note note" opens its key cell with the anchor "refund-note", which is not its key, so a link to #refund-note reaches the file and not the row | ${hint('`refund-note` note')}`,
-      `warn review.md:11:3 refund-memo: "memo refund-memo" opens its key cell with the anchor "refund-memo", which is not its key, so a link to #refund-memo reaches the file and not the row | ${hint('memo `refund-memo`')}`,
+      `warn review.md:6:3 elsewhere [refundwindow] (0 related): "refundwindow" opens its key cell with the anchor "elsewhere", which is not its key, so a link to #elsewhere reaches the file and not the row | ${hint('refund_window')}`,
+      `warn review.md:10:3 refund-note [refund-note note] (0 related): "refund-note note" opens its key cell with the anchor "refund-note", which is not its key, so a link to #refund-note reaches the file and not the row | ${hint('`refund-note` note')}`,
+      `warn review.md:11:3 refund-memo [memo refund-memo] (0 related): "memo refund-memo" opens its key cell with the anchor "refund-memo", which is not its key, so a link to #refund-memo reaches the file and not the row | ${hint('memo `refund-memo`')}`,
     ]);
   });
 

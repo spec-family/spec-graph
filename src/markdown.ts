@@ -150,6 +150,12 @@ export interface RenderedView {
  * heading's text, a table cell and a wiki link, which no forge reads as one,
  * render the tags in them.
  *
+ * **Sanitizers**: an id counts only on an element both forges keep,
+ * `KEPT_ELEMENTS`; and a start tag of an element whose content an HTML parser
+ * reads as text, `SWALLOWING_ELEMENTS`, takes everything up to its end tag, or
+ * to the end of the document, out of the page: no heading and no id there
+ * renders as one.
+ *
  * GitHub's `-1`, `-2` are counted over the headings that render, as GitHub
  * counts them; where spec-core cannot tell a heading's GitHub anchor, its
  * counted slug stands in (ADR-0006). Linear in the text.
@@ -191,6 +197,7 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
   const visible = maskRanges(source, hidden);
 
   const ids: { start: number; id: string }[] = [];
+  const swallowed: Range[] = [];
   // Where an end marker is known to be missing, at or after any later search.
   const missing = new Set<string>();
   const endOf = (marker: string, from: number): number => {
@@ -212,9 +219,17 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
     } else if (tag !== null && !tag.closing) {
       const element = tag.name.toLowerCase();
       resume = tag.end;
-      for (const attribute of tag.attributes) {
-        const attributeName = attribute.name.toLowerCase();
-        if (attribute.value !== null && (attributeName === 'id' || (attributeName === 'name' && element === 'a'))) ids.push({ start: at, id: attribute.value });
+      if (SWALLOWING_ELEMENTS.has(element)) {
+        const close = new RegExp(`</${element}[ \\t\\r\\n]*>`, 'gi');
+        close.lastIndex = tag.end;
+        // `plaintext` has no end: nothing after its start tag is markup.
+        resume = element === 'plaintext' ? visible.length : (close.exec(visible)?.index ?? visible.length);
+        swallowed.push({ start: at, end: resume });
+      } else if (KEPT_ELEMENTS.has(element)) {
+        for (const attribute of tag.attributes) {
+          const attributeName = attribute.name.toLowerCase();
+          if (attribute.value !== null && (attributeName === 'id' || (attributeName === 'name' && element === 'a'))) ids.push({ start: at, id: attribute.value });
+        }
       }
     }
     at = visible.indexOf('<', resume);
@@ -223,10 +238,12 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
   const headings: { start: number; anchor: string }[] = [];
   const occurrences = new Map<string, number>();
   const githubOccurrences = new Map<string, number>();
+  let s = 0;
   for (const heading of scanned.headings) {
     let raw = false;
     for (let line = heading.line; line <= heading.endLine; line += 1) raw ||= blockType[line] !== 0;
-    if (raw) continue;
+    while (s < swallowed.length && swallowed[s]!.end < heading.start) s += 1;
+    if (raw || (s < swallowed.length && swallowed[s]!.start <= heading.start)) continue;
     const slugAnchor = countedAnchor(occurrences, heading.slug);
     const github = githubSlug(heading.text);
     headings.push({ start: heading.start, anchor: github === null ? slugAnchor : countedAnchor(githubOccurrences, github) });
@@ -279,6 +296,55 @@ function countedAnchor(occurrences: Map<string, number>, slug: string): string {
   occurrences.set(anchor, 0);
   return anchor;
 }
+
+/**
+ * The elements whose ids GitHub and Forgejo both keep: the intersection of
+ * GitHub's html-pipeline SanitizationFilter allowlist (v2.14.3, commit
+ * 84c75b3) and Forgejo's, Gitea's `generalSafeElements` with bluemonday's
+ * `UGCPolicy` (Gitea `modules/markup/sanitizer_default.go` at cd92c6a,
+ * bluemonday v1.0.27 at 10b8ac6), which holds every element of the first:
+ * so html-pipeline's list. Measured on GitHub on 2026-12-12, a custom
+ * element and its id are dropped; Forgejo's side is read from its source,
+ * not measured. An id on any other element renders as nothing.
+ */
+const KEPT_ELEMENTS: ReadonlySet<string> = new Set([
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'br', 'b', 'i', 'strong', 'em', 'a', 'pre', 'code', 'img', 'tt', 'div', 'ins', 'del',
+  'sup', 'sub', 'p', 'ol', 'ul', 'table', 'thead', 'tbody', 'tfoot', 'blockquote', 'dl', 'dt', 'dd', 'kbd', 'q', 'samp', 'var', 'hr',
+  'ruby', 'rt', 'rp', 'li', 'tr', 'td', 'th', 's', 'strike', 'summary', 'details', 'caption', 'figure', 'figcaption', 'abbr', 'bdo',
+  'cite', 'dfn', 'mark', 'small', 'span', 'time', 'wbr',
+]);
+
+/**
+ * The elements whose start tag takes what follows it off the page, up to
+ * their end tag or the end of the document: those whose content the HTML
+ * parsing spec's tokenizer reads as text, and those a forge's sanitizer
+ * drops together with their content. GitHub escapes or drops most of them
+ * (GFM's tag filter, measured 2026-12-12) and the heading after one renders
+ * there; it does not on Forgejo, read from its source and not measured, and
+ * the mode binds what renders on both.
+ */
+const SWALLOWING_ELEMENTS: ReadonlySet<string> = new Set([
+  // RCDATA in the HTML parsing spec; bluemonday v1.0.27 drops a title's content too.
+  'textarea',
+  'title',
+  // Script data in the HTML parsing spec; html-pipeline v2.14.3 removes its content, bluemonday v1.0.27 drops it.
+  'script',
+  // RAWTEXT in the HTML parsing spec; bluemonday v1.0.27 drops all but xmp's content too.
+  'style',
+  'xmp',
+  'iframe',
+  'noembed',
+  'noframes',
+  // RAWTEXT in the HTML parsing spec where scripting is on; bluemonday v1.0.27 drops its content.
+  'noscript',
+  // PLAINTEXT in the HTML parsing spec: no end tag ends it.
+  'plaintext',
+  // Dropped with their content by bluemonday v1.0.27 (`addDefaultSkipElementContent`), which Forgejo sanitizes with.
+  'frame',
+  'frameset',
+  'nostyle',
+  'object',
+]);
 
 /** Every `id` on an element and `name` on an `<a>` that `structure`'s tags carry, as written. */
 function declaredIds(structure: string): string[] {

@@ -74,8 +74,8 @@ unchanged.**
   configuration, and refuses it. `analyse` and `analyseSources` take
   `anchors` as an option.
 
-*Amended 2026-12-12.* **What renders is read as CommonMark reads
-it.** A dev-method review found the mode binding
+*Amended 2026-12-12.* **What renders is read as CommonMark and the
+forges' sanitizers read it.** A dev-method review found the mode binding
 `#x` to a `## x` that both forges show as raw text: one under a
 `<details>` with no blank line before it, after `<?php`, or under a
 custom tag alone on its line, and to `\<span id="x">`, escaped, or an
@@ -83,7 +83,7 @@ custom tag alone on its line, and to `\<span id="x">`, escaped, or an
 every HTML block but `<pre>`, `<script>`, `<style>`, `<textarea>` and a
 comment as Markdown on purpose, since a decision written inside a
 collapsed section is still a decision, and the mode took its headings and
-tags from that reading. So the mode reads raw HTML itself, in two layers,
+tags from that reading. So the mode reads raw HTML itself, in three layers,
 each from a table of what the specifications say rather than of the cases
 found (`src/html-blocks.ts`, `renderedView` in `src/markdown.ts`):
 
@@ -106,14 +106,40 @@ found (`src/html-blocks.ts`, `renderedView` in `src/markdown.ts`):
   title, a reference definition, or an image's description, which renders
   as its `alt` text. A link's text, emphasis, a heading, a table cell and
   a wiki link, which no forge reads as one, render their tags.
+- **Sanitizers.** An `id` counts only on an element both forges keep:
+  the intersection of GitHub's html-pipeline SanitizationFilter allowlist
+  (v2.14.3, commit 84c75b3) and Forgejo's, Gitea's `generalSafeElements`
+  with bluemonday's `UGCPolicy` (Gitea's
+  `modules/markup/sanitizer_default.go` at commit cd92c6a, bluemonday
+  v1.0.27 at 10b8ac6), which is html-pipeline's list: `span`, `div`,
+  `a`, `details` and the like. A start tag of an element whose content
+  the HTML parsing spec's tokenizer reads as text - `textarea` and
+  `title` (RCDATA), `script`, `style`, `xmp`, `iframe`, `noembed`,
+  `noframes` and `noscript` (raw text), and `plaintext`, which nothing
+  ends - or that bluemonday drops with its content - `frame`, `frameset`,
+  `nostyle` and `object` - takes everything up to its end tag, or the end
+  of the document, off the page. The tables cite each source beside each
+  entry.
+
+  *Measured on GitHub, 2026-12-12:* GitHub drops `<x-note id="x">` and
+  `<script id="x">` with their ids, and escapes or drops `<textarea>`,
+  `<title>` and `<noscript>` and renders the heading after one. *Read
+  from Forgejo's source, not measured* (Codeberg refuses an automated
+  read, and Gitea's code at the commits above, which Forgejo forked
+  from, stands in for it): Gitea parses the rendered HTML with
+  `golang.org/x/net/html` before bluemonday sanitizes it, so the headings
+  after an unclosed `<textarea>` most likely render as its text, and
+  bluemonday drops what follows a `title`, `object` or `frame` up to its
+  end tag. The mode binds what renders on both.
 
 GitHub's `-1`, `-2` are counted over the headings that render: under a
 `<details>` holding a `## x`, the `## x` after it is `#x`. Every row of
 the block table and the inline cases were rendered through GitHub's own
 Markdown API on 2026-12-12 and agree with it, but for the lower-case
-declaration, where the union decides, and the ids of elements
-GitHub's sanitizer drops; `tests/rendered-html-blocks.test.ts` records each. The default mode
-is unchanged: an editor or a documentation site renders Markdown inside a
+declaration, where the union decides, and the swallowing elements,
+where Forgejo, read from its source, decides;
+`tests/rendered-html-blocks.test.ts` records each. The default mode is
+unchanged: an editor or a documentation site renders Markdown inside a
 `<details>`, and narrowing what `any` binds is a decision of its own.
 Sections, items, statuses and references read the same in both modes.
 

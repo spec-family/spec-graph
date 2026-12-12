@@ -41,9 +41,13 @@ repository that does not set the mode sees no change.
   line before it, after `<?php`, `<!DOCTYPE` or `<![CDATA[`, under a
   custom tag or a lone closing tag on its own line - gives no anchor, and
   GitHub's `-1`, `-2` are counted over the headings that render. An `id`
-  counts only on a tag CommonMark reads as raw HTML: `\<span id="x">`, an
-  `id` in an image's description, a link's title or a reference definition
-  give none. Each such link is now `broken-reference` under the mode.
+  counts only on a tag CommonMark reads as raw HTML, on an element both
+  forges keep: `\<span id="x">`, an `id` in an image's description, a
+  link's title or a reference definition, and `<x-note id="x">` give none.
+  An unclosed `<textarea>`, `<title>` or another element whose content a
+  parser reads as text, or a sanitizer drops with it, takes the headings
+  after it off the page. Each such link is now `broken-reference` under the
+  mode.
 
 ## 0.28.0
 

@@ -117,7 +117,7 @@ describe('an HTML block', () => {
 });
 
 describe('an id', () => {
-  it('renders on a tag CommonMark reads as raw HTML', () => {
+  it('renders on a tag CommonMark reads as raw HTML, of an element both forges keep', () => {
     expect(
       rendered(
         [
@@ -133,16 +133,16 @@ describe('an id', () => {
     ).toEqual(['p1', 'nm', 'unq', 'sq', 'even', 'lt', 'wiki', 'em', 'cell']);
   });
 
-  it('does not render where CommonMark reads the tag as text', () => {
+  it('does not render where CommonMark reads the tag as text, or on an element a forge drops', () => {
     const text = [
-      '\\<span id="esc"> ![<span id="alt">](x.png) [t](u "<span id=\'ttl\'>") <span id="u" "junk">',
+      '\\<span id="esc"> ![<span id="alt">](x.png) [t](u "<span id=\'ttl\'>") <x-note id="cust">c</x-note> <span id="u" "junk">',
       '',
       '`<span id="code">` <!-- <span id="comment"> --> x <?php <a id="pi"></a> ?> <!X <a id="decl"></a>> <![CDATA[ <a id="cd"></a> ]]> <span id="open',
       '',
       '[r]: <u> "<a id=\'def\'>"',
     ].join('\n');
     expect(rendered(text)).toEqual([]);
-    expect(any(text)).toEqual(expect.arrayContaining(['esc', 'alt', 'ttl', 'u', 'def']));
+    expect(any(text)).toEqual(expect.arrayContaining(['esc', 'alt', 'ttl', 'cust', 'u', 'def']));
   });
 
   it('inside an HTML block is read as the block passes it through', () => {
@@ -167,7 +167,71 @@ describe('an id', () => {
   });
 });
 
-describe('GitHub', () => {
+describe('a sanitizer', () => {
+  // html-pipeline v2.14.3's allowlist, which Gitea's at cd92c6a with
+  // bluemonday v1.0.27 holds: measured on GitHub on 2026-12-12 for a custom
+  // element, read from Forgejo's source for the rest.
+  const KEPT = [
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'br', 'b', 'i', 'strong', 'em', 'a', 'pre', 'code', 'img', 'tt', 'div', 'ins', 'del',
+    'sup', 'sub', 'p', 'ol', 'ul', 'table', 'thead', 'tbody', 'tfoot', 'blockquote', 'dl', 'dt', 'dd', 'kbd', 'q', 'samp', 'var', 'hr',
+    'ruby', 'rt', 'rp', 'li', 'tr', 'td', 'th', 's', 'strike', 'summary', 'details', 'caption', 'figure', 'figcaption', 'abbr', 'bdo',
+    'cite', 'dfn', 'mark', 'small', 'span', 'time', 'wbr',
+  ];
+
+  it.each(KEPT)('keeps an id on <%s>, on both forges', (element) => {
+    expect(rendered(`x <${element.toUpperCase()} id="k"></${element}>`)).toEqual(['k']);
+  });
+
+  it.each(['center', 'label', 'video', 'picture', 'source', 'x-note', 'script'])(
+    'drops an id on <%s>, which GitHub\'s allowlist does not hold: read from html-pipeline v2.14.3, measured on GitHub on 2026-12-12 for x-note and script',
+    (element) => {
+      expect(rendered(`x <${element} id="k"></${element}> y`)).toEqual([]);
+      expect(any(`x <${element} id="k"></${element}> y`)).toEqual(['k']);
+    },
+  );
+
+  const SPEC = 'the HTML parsing spec reads its content as text';
+  const FORGEJO = "read from Forgejo's source (Gitea cd92c6a, bluemonday v1.0.27), not measured: dropped with its content";
+  it.each([
+    { element: 'textarea', source: SPEC },
+    { element: 'title', source: SPEC },
+    { element: 'script', source: SPEC },
+    { element: 'style', source: SPEC },
+    { element: 'xmp', source: SPEC },
+    { element: 'iframe', source: SPEC },
+    { element: 'noembed', source: SPEC },
+    { element: 'noframes', source: SPEC },
+    { element: 'noscript', source: SPEC },
+    { element: 'frame', source: FORGEJO },
+    { element: 'frameset', source: FORGEJO },
+    { element: 'nostyle', source: FORGEJO },
+    { element: 'object', source: FORGEJO },
+  ])('takes the page after <$element> to its end tag, or the end of the document: $source', ({ element }) => {
+    expect(rendered(`x <${element}> y\n\n## h <span id="s"></span>\n`)).toEqual([]);
+    expect(rendered(`## T\n\nx <${element.toUpperCase()} a=b> y\n\n## h\n\nz </${element.toUpperCase()} \n>\n\n## k\n`)).toEqual(['t', 'k']);
+    expect(any(`x <${element}> y\n\n## h\n`)).toEqual(['h']);
+  });
+
+  it('takes all the page after <plaintext>, which no end tag ends: the HTML parsing spec', () => {
+    expect(rendered('x <plaintext> y </plaintext>\n\n## h\n')).toEqual([]);
+  });
+
+  it('takes the page from inside an HTML block, after an end tag before it, and a heading whose own tag opens first', () => {
+    expect(rendered('<div>\n<xmp>\n</div>\n\n## h\n')).toEqual([]);
+    expect(rendered('x </style> <style> y\n\n## h\n')).toEqual([]);
+    expect(rendered('x <style> y\n\n</style> t\n---\n\n## k\n')).toEqual(['k']);
+    expect(rendered('x <style> y\n\n## </style> t\n\n## k\n')).toEqual(['k']);
+    expect(rendered('## a <style> b\n\n## k\n')).toEqual(['a--b']);
+  });
+
+  it('swallows nothing where CommonMark reads the tag as text, or an element it drops alone', () => {
+    expect(rendered('x \\<textarea> y\n\n## h\n')).toEqual(['h']);
+    expect(rendered('x `<textarea>` y\n\n## h\n')).toEqual(['h']);
+    expect(rendered('x </textarea> <template> <select> y\n\n## h\n')).toEqual(['h']);
+  });
+});
+
+describe('measured on GitHub, 2026-12-12', () => {
   // Rendered through GitHub's Markdown API (`POST /markdown`, mode
   // `markdown`) on 2026-12-12: the ids and heading anchors that came out,
   // without `user-content-`. The mode agrees with each but where `ours`
@@ -193,16 +257,14 @@ describe('GitHub', () => {
     {
       text: '<span id="p1">a</span>\n\n\\<span id="esc">b\n\n![<span id="alt">](x.png)\n\n[t](u "<span id=\'ttl\'>")\n\n[<span id="lt"></span>t](u)\n\n[[<span id="wiki"></span>w]]\n\n<x-note id="cust">c</x-note> <script id="scr"></script> <a name="nm"></a>',
       github: ['p1', 'lt', 'wiki', 'nm'],
-      ours: ['p1', 'lt', 'wiki', 'cust', 'scr', 'nm'],
-      why: 'the mode reads an id on every element CommonMark passes through, which GitHub\'s sanitizer filters',
     },
     {
       text: '<div id="blk">\n\\<span id="blkesc">\n`<span id="blkcode">`\n</div>\n\n<?x <a id="pi"></a> ?>\n\n<!-- c --> <a id="aftercomment"></a>',
       github: ['blk', 'blkesc', 'blkcode', 'aftercomment'],
     },
-    { text: 'x <textarea> y\n\n## h', github: ['h'] },
-    { text: 'x <title> y\n\n## h', github: ['h'] },
-    { text: 'x <noscript> y\n\n## h', github: ['h'] },
+    { text: 'x <textarea> y\n\n## h', github: ['h'], ours: [], why: 'GitHub escapes the tag (GFM tag filter); Forgejo\'s parser reads what follows as text: read from its source, not measured' },
+    { text: 'x <title> y\n\n## h', github: ['h'], ours: [], why: 'the same, and bluemonday v1.0.27 drops a title\'s content: read from its source, not measured' },
+    { text: 'x <noscript> y\n\n## h', github: ['h'], ours: [], why: 'GitHub drops the tag; the HTML parsing spec reads a noscript\'s content as text, and bluemonday v1.0.27 drops it: read from its source, not measured' },
     { text: 'x <template> y\n\n## h', github: ['h'] },
     { text: 'x <select> y\n\n## h', github: ['h'] },
   ];

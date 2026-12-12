@@ -94,8 +94,10 @@ to what GitHub and Forgejo render as one, exactly and in its case: a
 heading's GitHub anchor, an `id` or an `<a>`'s `name`, and a register row's
 own anchor. What renders is read as CommonMark reads it: a heading inside
 an HTML block - under a `<details>` with no blank line before it, say -
-renders as none, and an `id` counts only on a tag that renders as an
-element (not `\<span id>` or an image's description). The rest is `broken-reference`, with a hint
+renders as none, an `id` counts only on a tag that renders as an element of
+one both forges keep (not `\<span id>`, an image's description or
+`<x-note id>`), and an unclosed `<textarea>` or `<title>` takes the
+headings after it off the page. The rest is `broken-reference`, with a hint
 that says what the default would have bound and what to write instead
 ([Configuration](configuration.md), ADR-0034).
 

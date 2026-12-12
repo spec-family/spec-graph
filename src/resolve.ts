@@ -845,8 +845,20 @@ function bindAnchor(
     declaredAt: candidate.declaredAt,
     raw: candidate.raw,
     candidates,
-    ...(unrendered === null ? {} : { unrendered: unrendered === documentId ? 'anchor' : index.itemIds.has(unrendered) ? 'item' : 'region' }),
+    ...(unrendered === null ? {} : unrenderedAs(unrendered, documentId, spellings, index)),
   };
+}
+
+/**
+ * What the default mode bound an anchor to that the rendered mode does not,
+ * for the hint (ADR-0034). A row's own anchor in another case comes first:
+ * the row has an anchor already, and the link is what to change.
+ */
+function unrenderedAs(target: string, documentId: string, spellings: readonly string[], index: Index): Pick<DanglingRef, 'unrendered' | 'rowAnchor'> {
+  for (const written of index.renderedRowAnchorsOf.get(documentId)!.keys()) {
+    if (spellings.some((spelling) => spelling.toLowerCase() === written.toLowerCase())) return { unrendered: 'row-anchor', rowAnchor: written };
+  }
+  return { unrendered: target === documentId ? 'anchor' : index.itemIds.has(target) ? 'item' : 'region' };
 }
 
 /**

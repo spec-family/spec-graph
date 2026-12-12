@@ -58,7 +58,8 @@ unchanged.**
   text. The reference is `broken-reference`.
 - **The hint says what the default mode would have bound** and what to write
   instead: link the heading an item is under, give a row its key as an
-  anchor, write an anchor as the page renders it. A repository moving to the
+  anchor, link a row's own anchor in its case, write an anchor as the page
+  renders it. A repository moving to the
   mode reads its findings as a list of work, not of mistakes.
 - **A heading GitHub's anchor cannot be told for**, where its text holds a
   full reference link or a rare character reference and spec-core's

@@ -580,7 +580,7 @@ function brokenMessage(ref: DanglingRef): string {
 function brokenHint(ref: DanglingRef): string {
   // Asked before the near misses: under the rendered mode they are the ids
   // the forges render no anchor for.
-  if (ref.unrendered !== undefined) return unrenderedHint(ref.unrendered);
+  if (ref.unrendered !== undefined) return unrenderedHint(ref.unrendered, ref.rowAnchor);
   if (ref.candidates.length > 0) return `did you mean ${ref.candidates.slice(0, 3).join(', ')}?`;
   // A wiki link carries no path, only a name, so whether it means a document at
   // all is a repository convention. Naming the flag here is what keeps that a
@@ -980,12 +980,14 @@ const NEED_WORDS: Readonly<Record<RegisterNeed, string>> = {
  * not land on. A function and not a table, for the reason `readersOf` is one
  * in `cli.ts`.
  */
-function unrenderedHint(kind: NonNullable<DanglingRef['unrendered']>): string {
+function unrenderedHint(kind: NonNullable<DanglingRef['unrendered']>, rowAnchor: string | undefined): string {
   switch (kind) {
     case 'item':
       return 'it names an item, and GitHub and Forgejo render no anchor for one: link the heading the item is under, or mark the place with <a id="..."></a>';
     case 'region':
       return 'it names a register row or a section by its id, and GitHub and Forgejo render no anchor for one: give the row its key as an anchor, <a id="..."></a> at the start of its key cell (ADR-0027), or link the section\'s heading';
+    case 'row-anchor':
+      return `the row's own anchor is written "${rowAnchor!}", and GitHub and Forgejo match an anchor in its case: link #${rowAnchor!}`;
     case 'anchor':
       return 'it matches a heading or an anchor only as spec-graph spells it: GitHub and Forgejo match an anchor as they render it, exactly and in its case, and render no {#id}';
   }

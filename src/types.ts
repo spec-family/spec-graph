@@ -502,10 +502,12 @@ export interface DanglingRef {
   /**
    * Under `"anchors": "rendered"`, what an anchor that binds nothing would
    * have bound by default: a heading or declared anchor in a spelling the
-   * forges do not render, an item, or a register row or a section by its id
-   * (ADR-0034). What the hint tells its reader to do differs for each.
+   * forges do not render, an item, a register row or a section by its id, or
+   * a row by its own anchor in another case (ADR-0034). What the hint tells its reader to do differs for each.
    */
-  readonly unrendered?: 'anchor' | 'item' | 'region' | undefined;
+  readonly unrendered?: 'anchor' | 'item' | 'region' | 'row-anchor' | undefined;
+  /** With `unrendered` `row-anchor`: the row's own anchor as written, which the link differs from in case. */
+  readonly rowAnchor?: string | undefined;
 }
 
 /**

@@ -91,6 +91,7 @@ const ANCHORS = [
   'refund-cap',
   'Refund-Cap',
   'Refund%2DCap',
+  'refund%2Dcap',
   'snake_case%2Dname',
   '',
 ];
@@ -120,6 +121,7 @@ describe('an anchor', () => {
       'refund-cap': 'Refund-Cap',
       'Refund-Cap': 'Refund-Cap',
       'Refund%2DCap': 'Refund-Cap',
+      'refund%2Dcap': 'Refund-Cap',
       'snake_case%2Dname': 'target',
       '': 'target',
     };
@@ -152,9 +154,11 @@ describe('an anchor', () => {
       'in-code': 'broken',
       'refund-limit': 'broken region',
       'refund-fee': 'refund-fee',
-      'refund-cap': 'broken region',
+      // The row has its own anchor, which the link differs from in case.
+      'refund-cap': 'broken row-anchor',
       'Refund-Cap': 'Refund-Cap',
       'Refund%2DCap': 'Refund-Cap',
+      'refund%2Dcap': 'broken row-anchor',
       'snake_case%2Dname': 'target',
       '': 'target',
     });
@@ -189,11 +193,12 @@ describe('a broken anchor under "rendered"', () => {
   };
 
   it('says what the default mode would have bound it to, and what to write instead', () => {
-    expect(hints(['q.wait', 'refund-limit', 'place', 'nope'])).toEqual([
+    expect(hints(['q.wait', 'refund-limit', 'place', 'nope', 'REFUND-CAP'])).toEqual([
       'target.md#q.wait: it names an item, and GitHub and Forgejo render no anchor for one: link the heading the item is under, or mark the place with <a id="..."></a>',
       'target.md#refund-limit: it names a register row or a section by its id, and GitHub and Forgejo render no anchor for one: give the row its key as an anchor, <a id="..."></a> at the start of its key cell (ADR-0027), or link the section\'s heading',
       'target.md#place: it matches a heading or an anchor only as spec-graph spells it: GitHub and Forgejo match an anchor as they render it, exactly and in its case, and render no {#id}',
       'target.md#nope: check the heading or item id it is meant to address',
+      'target.md#REFUND-CAP: the row\'s own anchor is written "Refund-Cap", and GitHub and Forgejo match an anchor in its case: link #Refund-Cap',
     ]);
   });
 });

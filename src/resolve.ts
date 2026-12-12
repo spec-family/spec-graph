@@ -75,6 +75,12 @@ export interface ResolveOptions {
    * Consulted only after resolution has failed, like every other filter here.
    */
   readonly isIgnoredFamily?: ((family: string) => boolean) | undefined;
+  /**
+   * What an `#anchor` binds to. `any`, the default: everything spec-graph
+   * knows to name a place by. `rendered`: only what GitHub and Forgejo
+   * render as an anchor, exactly and in its case (ADR-0034).
+   */
+  readonly anchors?: 'any' | 'rendered' | undefined;
 }
 
 export interface ResolvedCorpus {
@@ -162,6 +168,10 @@ interface Index {
    * file's own anchor of that name (ADR-0027, amended 2026-12-12).
    */
   readonly rowAnchorsOf: Map<string, Map<string, string>>;
+  /** The same rows by their anchors as written, which `"anchors": "rendered"` matches exactly. */
+  readonly renderedRowAnchorsOf: Map<string, Map<string, string>>;
+  /** Each document's anchors as GitHub and Forgejo render them (ADR-0034). */
+  readonly renderedAnchors: Map<string, ReadonlySet<string>>;
 }
 
 /** Resolves every extracted reference against the whole corpus. */
@@ -337,12 +347,15 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
     familyOf: new Map(),
     regionsOf: new Map(),
     rowAnchorsOf: new Map(),
+    renderedRowAnchorsOf: new Map(),
+    renderedAnchors: new Map(),
   };
 
   for (const entry of extracted) {
     const id = entry.document.id;
     index.byId.set(normaliseRef(id), id);
     index.anchors.set(id, entry.anchors);
+    index.renderedAnchors.set(id, entry.renderedAnchors);
     index.familyOf.set(id, entry.identity.family);
 
     for (const alias of entry.document.aliases) {
@@ -386,6 +399,7 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
     for (const item of entry.items) index.itemIds.add(item.id);
     const regions = new Map<string, string>();
     const rowAnchors = new Map<string, string>();
+    const renderedRowAnchors = new Map<string, string>();
     for (const region of entry.subSpecifications) {
       // The first to declare an id keeps it, as the graph keeps the first,
       // and the first row to name itself by an anchor keeps the anchor.
@@ -395,9 +409,13 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
       if (anchor?.names !== true) continue;
       const folded = anchor.id.toLowerCase();
       if (!rowAnchors.has(folded)) rowAnchors.set(folded, region.document.id);
+      // Two rows can share an anchor as written only by sharing a key, and
+      // so an id: whichever is kept, the anchor names the one row.
+      renderedRowAnchors.set(anchor.id, region.document.id);
     }
     index.regionsOf.set(id, regions);
     index.rowAnchorsOf.set(id, rowAnchors);
+    index.renderedRowAnchorsOf.set(id, renderedRowAnchors);
   }
 
   // A bucket seeded with anything but the empty list would hold a spelling no
@@ -797,43 +815,27 @@ function bindAnchor(
   options: ResolveOptions,
 ): Edge | DanglingRef | SuppressedRef | null {
   // An empty anchor, `[Back to top](#)` or `b.md#`, is the top of the
-  // document, in HTML and on GitHub alike.
+  // document, in HTML and on GitHub alike, in either mode.
   if (anchor.length === 0) return makeEdge(candidate, documentId);
-  // Every document, a file or a region of one, registered its anchors, and a
-  // document id here is always one of theirs.
-  const anchors = index.anchors.get(documentId) as ReadonlySet<string>;
   // A renderer, an editor and GitHub's own "copy link" write a heading's
   // anchor percent-encoded: `#%E6%A6%82%E8%A6%81` is `## 概要`, and was a
   // broken reference. Read as written first, so an anchor that holds a `%`
-  // of its own still binds as it did.
+  // of its own still binds as it did. A browser reads a fragment the same
+  // way, so the rendered mode does too.
   const decoded = percentDecoded(anchor);
-  // A row's explicit anchor is also in the file's anchors, which would bind
-  // the link to the file: the row is asked first.
-  const rowAnchors = index.rowAnchorsOf.get(documentId)!;
-  for (const spelling of decoded === null ? [anchor] : [anchor, decoded]) {
-    const row = rowAnchors.get(spelling.toLowerCase());
-    if (row !== undefined) return makeEdge(candidate, row);
-    const itemId = `${documentId}#${spelling}`;
-    if (index.itemIds.has(itemId)) return makeEdge(candidate, itemId);
-    if (anchors.has(spelling.toLowerCase())) return makeEdge(candidate, documentId);
-  }
-
-  // Some renderers slugify differently; try the loosest reasonable match before
-  // calling it broken.
-  const loose = (decoded ?? anchor).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-  if (anchors.has(loose)) return makeEdge(candidate, documentId);
-
-  // A specification declared inside the file, a register's row among them, is
-  // named by its id: `register.md#refund-limit` reaches the row that
-  // `refund-limit` names, which renders as no heading anywhere (ADR-0027).
-  // Every document registered its regions, none for most.
-  const region = index.regionsOf.get(documentId)!.get(anchor.toLowerCase());
-  if (region !== undefined) return makeEdge(candidate, region);
+  const spellings = decoded === null ? [anchor] : [anchor, decoded];
+  const rendered = options.anchors === 'rendered';
+  const bound = rendered ? renderedTarget(documentId, spellings, index) : anyTarget(documentId, anchor, decoded, spellings, index);
+  if (bound !== null) return makeEdge(candidate, bound);
 
   const silenced = filteredBy(candidate.target, splitAnchor(candidate.target).target, options);
   if (silenced !== null) return suppression(candidate, silenced);
 
+  const loose = looseAnchor(anchor, decoded);
   const candidates = under(documentId).filter((id) => id.toLowerCase().includes(loose));
+  // What the default mode would have bound it to, which the hint names: the
+  // way from a link that passed to one a forge renders.
+  const unrendered = rendered ? anyTarget(documentId, anchor, decoded, spellings, index) : null;
   return {
     kind: candidate.kind,
     from: candidate.from,
@@ -843,7 +845,60 @@ function bindAnchor(
     declaredAt: candidate.declaredAt,
     raw: candidate.raw,
     candidates,
+    ...(unrendered === null ? {} : { unrendered: unrendered === documentId ? 'anchor' : index.itemIds.has(unrendered) ? 'item' : 'region' }),
   };
+}
+
+/**
+ * What an anchor names under `"anchors": "any"`: a register row by its
+ * explicit anchor, an item by its id, a heading or a declared anchor, a loose
+ * spelling of one, and a specification declared inside the file by its id.
+ * In that order, in any case; `null` for nothing.
+ */
+function anyTarget(documentId: string, anchor: string, decoded: string | null, spellings: readonly string[], index: Index): string | null {
+  // Every document, a file or a region of one, registered its anchors, its
+  // rows and its regions, and a document id here is always one of theirs.
+  const anchors = index.anchors.get(documentId)!;
+  // A row's explicit anchor is also in the file's anchors, which would bind
+  // the link to the file: the row is asked first.
+  const rowAnchors = index.rowAnchorsOf.get(documentId)!;
+  for (const spelling of spellings) {
+    const row = rowAnchors.get(spelling.toLowerCase());
+    if (row !== undefined) return row;
+    const itemId = `${documentId}#${spelling}`;
+    if (index.itemIds.has(itemId)) return itemId;
+    if (anchors.has(spelling.toLowerCase())) return documentId;
+  }
+
+  // Some renderers slugify differently; try the loosest reasonable match before
+  // calling it broken.
+  if (anchors.has(looseAnchor(anchor, decoded))) return documentId;
+
+  // A specification declared inside the file, a register's row among them, is
+  // named by its id: `register.md#refund-limit` reaches the row that
+  // `refund-limit` names, which renders as no heading anywhere (ADR-0027).
+  return index.regionsOf.get(documentId)!.get(anchor.toLowerCase()) ?? null;
+}
+
+/**
+ * What an anchor names under `"anchors": "rendered"`: a register row by
+ * its explicit anchor, then what GitHub and Forgejo render as an anchor,
+ * exactly as written (ADR-0034). `null` for nothing.
+ */
+function renderedTarget(documentId: string, spellings: readonly string[], index: Index): string | null {
+  const anchors = index.renderedAnchors.get(documentId)!;
+  const rowAnchors = index.renderedRowAnchorsOf.get(documentId)!;
+  for (const spelling of spellings) {
+    const row = rowAnchors.get(spelling);
+    if (row !== undefined) return row;
+    if (anchors.has(spelling)) return documentId;
+  }
+  return null;
+}
+
+/** An anchor in its loosest spelling: lower case, every run of what is no letter or digit one hyphen. */
+function looseAnchor(anchor: string, decoded: string | null): string {
+  return (decoded ?? anchor).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
 
 /** The ids that open with a document's id and a `#`, in the order the graph holds them. */

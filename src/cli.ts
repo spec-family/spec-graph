@@ -126,6 +126,8 @@ export interface CliOptions {
   readonly strict: boolean;
   /** The release a check gates its registers' open rows on, or `null` on an ordinary run (ADR-0032). */
   readonly release: Version | null;
+  /** What an `#anchor` binds to, as typed, or `null` for the configuration's (ADR-0034). */
+  readonly anchors: 'any' | 'rendered' | null;
   readonly selector: string | null;
   readonly help: boolean;
   readonly version: boolean;
@@ -193,6 +195,12 @@ OPTIONS
                           still checked; their obligations are not. Repeatable.
                           A pattern whose files an ignore leaves out is
                           refused: no journal it names would be read.
+  --anchors <mode>        What an #anchor binds to: any, everything spec-graph
+                          knows to name a place by (the default), or rendered,
+                          only what GitHub and Forgejo render as an anchor - a
+                          heading's GitHub anchor, an id, a name on an <a> and
+                          a register row's own anchor - exactly and in its
+                          case. Wins over "anchors" in the configuration.
   --baseline <file>       Accept the findings recorded in this file and report
                           only what is new since. The file has to be there: a
                           path that reads nothing accepts nothing and says so
@@ -242,7 +250,7 @@ OPTIONS
   refuses it by name:
 
     --root, --verbose                   check, query, graph, rules
-    --ignore, --history                 check, query, graph
+    --ignore, --history, --anchors      check, query, graph
     --format                            check, query, diff
     --graph-format, --documents-only    graph
     --explain                           rules
@@ -439,6 +447,7 @@ function readersOf(option: string): readonly Command[] | undefined {
       return ['check', 'query', 'graph', 'rules'];
     case '--ignore':
     case '--history':
+    case '--anchors':
       return ['check', 'query', 'graph'];
     case '--format':
       return ['check', 'query', 'diff'];
@@ -477,6 +486,7 @@ function takesValue(option: string): boolean {
     case '--family':
     case '--ignore-family':
     case '--history':
+    case '--anchors':
     case '--baseline':
     case '--record-baseline':
     case '--format':
@@ -592,6 +602,7 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
   let max = 0;
   let maxWarnings = -1;
   let release: Version | null = null;
+  let anchors: CliOptions['anchors'] = null;
   let strict = false;
   let baseline: string | null = null;
   let ratchet = false;
@@ -853,6 +864,14 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
         i += 1;
         break;
       }
+      case '--anchors': {
+        const value = next(arg, i);
+        if (value !== 'any' && value !== 'rendered') throw new UsageError(`--anchors must be any or rendered, got "${value}"`);
+        once(arg, value, () => value);
+        anchors = value;
+        i += 1;
+        break;
+      }
       default:
         throw new UsageError(`unknown option "${arg}"\n  run "spec-graph --help" to see the available options`);
     }
@@ -991,6 +1010,7 @@ export function parseArgs(argv: readonly string[], cwd: string): CliOptions {
     maxWarnings,
     strict,
     release,
+    anchors,
     selector,
     help,
     version,
@@ -1287,6 +1307,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     historyPatterns: [...(file.historyPatterns ?? []), ...typed.history],
     ignoreStatus: file.ignoreStatus,
     idScope: file.idScope,
+    anchors: options.anchors ?? file.anchors,
     severities,
     projectRules,
     claims: file.claims,

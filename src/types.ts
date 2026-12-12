@@ -499,6 +499,13 @@ export interface DanglingRef {
    * (ADR-0004), so the file is what to look at when the family is the mistake.
    */
   readonly family?: { readonly name: string; readonly startedBy: string } | undefined;
+  /**
+   * Under `"anchors": "rendered"`, what an anchor that binds nothing would
+   * have bound by default: a heading or declared anchor in a spelling the
+   * forges do not render, an item, or a register row or a section by its id
+   * (ADR-0034). What the hint tells its reader to do differs for each.
+   */
+  readonly unrendered?: 'anchor' | 'item' | 'region' | undefined;
 }
 
 /**

@@ -12,6 +12,7 @@ command. spec-graph reads the first of `.spec-graph.json`,
   "historyPatterns": ["**/JOURNAL_*.md"],
   "ignoreStatus": ["specs/**/spec.md"],
   "idScope": "directory",
+  "anchors": "rendered",
   "baseline": ".spec-graph-baseline.json",
   "ratchet": true,
   "severities": { "self-reference": "off" },
@@ -95,6 +96,17 @@ citation of `provider` resolves where one page declares it and is
 `ambiguous-reference` where two do. `"repository"`, the default, reads
 every id as before. Setting it changes the ids a baseline names, so record
 the baseline again (ADR-0033).
+
+`anchors` is what a link's `#anchor` binds to, and `--anchors` sets it for one
+run of `check`, `query` or `graph`. `"any"`, the default, binds it to
+everything spec-graph knows to name a place by ([References](references.md)).
+`"rendered"` binds it only to what GitHub and Forgejo render as an anchor,
+exactly and in its case: a heading's GitHub anchor (`-1`, `-2` for repeats),
+an `id` on an element, a `name` on an `<a>`, and a register row's own
+anchor ([Registers](registers.md)). An item's id, a row's key, spec-graph's own
+slug, a loose spelling, a case slip and a heading's `{#id}` are then
+`broken-reference`, and the hint says what the default would have bound
+(ADR-0034). Anything but the two words is refused.
 
 `maxRelated` has no flag. It caps how many related locations one finding lists
 — the lines under it in the terminal, `related` in JSON, `relatedLocations` in

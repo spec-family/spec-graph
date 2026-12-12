@@ -15,7 +15,9 @@ records.
 
 A register row can carry its key as an explicit anchor, which GitHub and
 Forgejo render where they give a table row none, and a link to the anchor
-reaches the row. A repository that writes no such anchor sees no change.
+reaches the row. `"anchors": "rendered"`, or `--anchors rendered`, binds an
+anchor only to what those forges render. A repository that writes no row
+anchor and sets neither sees no change.
 
 ### Changed
 
@@ -31,6 +33,16 @@ reaches the row. A repository that writes no such anchor sees no change.
 
 ### Added
 
+- **`"anchors": "rendered"` and `--anchors any|rendered`** (ADR-0034), opt-in:
+  an anchor binds only to what GitHub and Forgejo render as one, exactly and
+  in its case - a heading's GitHub anchor with `-1`, `-2` for repeats, an
+  `id` on an element, a `name` on an `<a>`, and a register row's own
+  anchor. An item's id, a row's key, spec-graph's own slug, a loose
+  spelling, a case slip and a heading's `{#id}` are `broken-reference`,
+  whose hint says what the default would have bound and what to write
+  instead. The option is taken by `check`, `query` and `graph`, over the
+  configuration's key; `analyse` and `analyseSources` take `anchors`. The
+  default, `"any"`, binds as before.
 - **`mismatched-row-anchor`**, a warning: a row of a configured register
   whose key cell opens with an anchor that is not its key, in its case. The
   anchor stays the file's, as any `id` is, and a link to it reaches the file.

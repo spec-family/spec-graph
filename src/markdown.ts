@@ -109,13 +109,47 @@ export function anchorsOf(headings: readonly Heading[], structure: string): Set<
       out.add(slugify(heading.text.slice(0, declared.index)));
     }
   }
-  for (const tag of structure.matchAll(HTML_TAG)) {
-    const element = tag[1]!.toLowerCase();
-    for (const attribute of tag[2]!.matchAll(HTML_ANCHOR_ATTRIBUTE)) {
-      if (attribute[1]!.toLowerCase() === 'name' && element !== 'a') continue;
-      const value = (attribute[2] ?? attribute[3] ?? attribute[4]!).trim().toLowerCase();
-      if (value.length > 0) out.add(value);
-    }
+  for (const id of declaredIds(structure)) {
+    const value = id.trim().toLowerCase();
+    if (value.length > 0) out.add(value);
+  }
+  return out;
+}
+
+/**
+ * The anchors GitHub and Forgejo render for a set of headings, as written,
+ * which `"anchors": "rendered"` binds a link to alone (ADR-0034).
+ *
+ * Each heading's GitHub anchor, `-1`, `-2` for repeats; where spec-core cannot
+ * tell what the heading renders as (`githubAnchor` is `null`: a full
+ * reference link, a rare character reference), its counted slug, since a
+ * link GitHub may well render reported as broken costs more than one passed
+ * (ADR-0006). And every `id` on an HTML element and `name` on an `<a>`
+ * outside code and comments, as written: both forges keep an id's case. No
+ * `{#id}`, which Forgejo renders and GitHub does not, and no slug of
+ * spec-graph's own.
+ */
+export function renderedAnchorsOf(headings: readonly Heading[], structure: string): Set<string> {
+  const out = new Set<string>();
+  for (const heading of headings) out.add(heading.githubAnchor ?? heading.anchor);
+  for (const id of declaredIds(structure)) out.add(id);
+  return out;
+}
+
+/** Every `id` on an element and `name` on an `<a>` that `structure`'s tags carry, as written. */
+function declaredIds(structure: string): string[] {
+  const out: string[] = [];
+  for (const tag of structure.matchAll(HTML_TAG)) out.push(...tagIds(tag[1]!, tag[2]!));
+  return out;
+}
+
+/** The anchors one opening tag carries, in the order written: an `id`, or a `name` on an `<a>`. */
+function tagIds(element: string, attributes: string): string[] {
+  const out: string[] = [];
+  const name = element.toLowerCase();
+  for (const attribute of attributes.matchAll(HTML_ANCHOR_ATTRIBUTE)) {
+    if (attribute[1]!.toLowerCase() === 'name' && name !== 'a') continue;
+    out.push(attribute[2] ?? attribute[3] ?? attribute[4]!);
   }
   return out;
 }
@@ -135,12 +169,8 @@ export function anchorsOf(headings: readonly Heading[], structure: string): Set<
 export function leadingAnchor(cell: string): { readonly id: string; readonly rest: string } | null {
   const element = LEADING_EMPTY_ELEMENT.exec(cell);
   if (element === null) return null;
-  const name = element[1]!.toLowerCase();
-  for (const attribute of element[2]!.matchAll(HTML_ANCHOR_ATTRIBUTE)) {
-    if (attribute[1]!.toLowerCase() === 'name' && name !== 'a') continue;
-    return { id: attribute[2] ?? attribute[3] ?? attribute[4]!, rest: cell.slice(element[0].length) };
-  }
-  return null;
+  const id = tagIds(element[1]!, element[2]!)[0];
+  return id === undefined ? null : { id, rest: cell.slice(element[0].length) };
 }
 
 /** An empty element at the start of a cell: `<a id="x"></a>`, its end tag named as its start tag is. */

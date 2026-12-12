@@ -120,6 +120,29 @@ moved from rows to their file.
   an old anchor on purpose
   ([ADR-0006](0006-false-positives-cost-more.md)).
 
+*Amended 2026-12-12.* **A row's phase is read from the term its status
+opens with.** logic-spec saw a row whose status cell read
+`` done: [`release-blockers-fail-closed`](rules/release-process.md#…) ``
+read as retired: the status was read whole, as a document's is, a link's
+label kept and its backticks dropped, and the table of status words tries
+retirement first, so `closed` in the slug retired the row. ghost-handover
+and stale-premise then passed it by. A citation is not the only way in: a
+commit's message in the note, `(commit "Closed the refund gap")`, did the
+same. So a row's phase is the phase of the term of the table its status
+cell opens with, as whole words, and nothing after it: the word this ADR
+already calls the row's status, read as `opensRetired` reads a status
+section's lines. Emphasis, emoji, dates and struck text are read through as
+in every status, `✅ Done` and `~~Proposed~~ Accepted` included, and a
+term of several words is read whole, `in progress`; `work in progress`,
+`in review` and `under review`, documented draft words the table read
+only through `in-progress` and `review` inside them, are terms of it now.
+A row that opens with no term, `Partially accepted`, has no phase, where it
+had the phase of a word later in its cell: `unknown` is no evidence of
+anything ([ADR-0006](0006-false-positives-cost-more.md)). A document's
+status and a heading's specification in a register are read whole, as
+before: `Accepted, superseded by ADR-0009` is retired there, and MADR's
+history relies on it.
+
 ## Consequences
 
 A repository that configures no `registers` sees one change: a link to a

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { phaseFromPath, phaseOf, STATUS_KEYS, supersessionTargetsIn } from '../src/lifecycle.js';
+import { phaseFromPath, phaseOf, rowPhaseOf, STATUS_KEYS, supersessionTargetsIn } from '../src/lifecycle.js';
 import { analyseSources, type Source } from '../src/runner.js';
 import type { Phase } from '../src/types.js';
 
@@ -79,6 +79,16 @@ describe('the documented status words', () => {
   });
 
   // "A hyphenated word matches spaced, or joined by an underscore, as well."
+  it('each open a register row with the phase of its row, and none opens one of another phase, so the first found is the phase', () => {
+    const { words } = documented();
+    for (const [phase, word] of words) {
+      expect(rowPhaseOf(word), word).toBe(phase);
+      expect(rowPhaseOf(`${word.replace(/-/g, ' ')}: a note`), word).toBe(phase);
+    }
+    const opening = words.flatMap(([pa, a]) => words.filter(([pb, b]) => pa !== pb && `${b}-`.startsWith(`${a}-`)).map(([, b]) => `${a} < ${b}`));
+    expect(opening).toEqual([]);
+  });
+
   it('count joined by an underscore as well, which emphasis stripping does not take', () => {
     for (const [phase, word] of documented().words) {
       expect(phaseOf(word.replace(/-/g, '_')), word).toBe(phase);

@@ -120,6 +120,32 @@ export function anchorsOf(headings: readonly Heading[], structure: string): Set<
   return out;
 }
 
+/**
+ * The anchor a register's key cell opens with, and where the rest of the cell
+ * begins: `<a id="refund-limit"></a>` of `` <a id="refund-limit"></a>`refund-limit` ``.
+ *
+ * GitHub and Forgejo give a table row no anchor, so a register that wants a
+ * link to land on a row writes one into the cell (ADR-0027, amended
+ * 2026-12-12). Only one form is read: an element with nothing in it, closed
+ * by its own end tag, at the start of the cell, carrying an `id`, or a
+ * `name` on an `<a>`, as `anchorsOf` reads them. The id is kept as written,
+ * since it is compared with the key as written. `null` for any other cell,
+ * whose text is the key as it was.
+ */
+export function leadingAnchor(cell: string): { readonly id: string; readonly rest: string } | null {
+  const element = LEADING_EMPTY_ELEMENT.exec(cell);
+  if (element === null) return null;
+  const name = element[1]!.toLowerCase();
+  for (const attribute of element[2]!.matchAll(HTML_ANCHOR_ATTRIBUTE)) {
+    if (attribute[1]!.toLowerCase() === 'name' && name !== 'a') continue;
+    return { id: attribute[2] ?? attribute[3] ?? attribute[4]!, rest: cell.slice(element[0].length) };
+  }
+  return null;
+}
+
+/** An empty element at the start of a cell: `<a id="x"></a>`, its end tag named as its start tag is. */
+const LEADING_EMPTY_ELEMENT = /^<([A-Za-z][\w-]*)(\s[^<>]*)><\/\1>/i;
+
 /** `## Rationale {#why}`: an id the heading declares for itself, at its end. */
 const HEADING_ID = /\s*\{#([^\s{}]+)\}\s*$/;
 

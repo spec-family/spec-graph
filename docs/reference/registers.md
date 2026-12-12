@@ -90,6 +90,15 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
 - A link to a register with a row's key as the anchor reaches the row, in any
   register, configured or not; a key written in prose is no citation. See
   [ADR-0027](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0027-a-register-row-is-held-to-its-status.md).
+- GitHub and Forgejo give a table row no anchor, so a link to one lands at
+  the top of the page. A row can carry its key as an explicit anchor, an
+  empty element at the start of its key cell:
+  `` | <a id="refund-limit"></a>`refund-limit` | ``. The key is the rest of the
+  cell, so the row reads the same with the anchor and without it, and a link
+  to `review.md#refund-limit` reaches the row rather than the file, on the
+  forge and in the graph. An anchor whose id is not the key as written, in
+  its case, is the file's, and in a configured register
+  `mismatched-row-anchor`, a warning at the key cell.
 
 ### Release targets
 

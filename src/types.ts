@@ -414,6 +414,13 @@ export interface CommandMention {
 /** A register's row, by its cells, for a region a table's row declares (ADR-0027). */
 export interface RegisterRow {
   readonly cells: readonly { readonly header: string; readonly text: string; readonly at: SourceRef }[];
+  /**
+   * The explicit anchor the row's key cell opens with, `<a id="refund-limit"></a>`,
+   * or `null`. It names the row where its id is the key as written; any other
+   * is the file's, and in a configured register `mismatched-row-anchor`
+   * (ADR-0027, amended 2026-12-12). `at` is the key cell.
+   */
+  readonly anchor: { readonly id: string; readonly key: string; readonly names: boolean; readonly at: SourceRef } | null;
 }
 
 /** A specification whose id another in the corpus already had: the second is not in the graph. */
@@ -583,6 +590,7 @@ export type RuleId =
   | 'duplicate-key'
   | 'unknown-register-status'
   | 'incomplete-register-row'
+  | 'mismatched-row-anchor'
   | 'malformed-release-target'
   | 'unmet-release-target'
   | 'incomplete-protocol'

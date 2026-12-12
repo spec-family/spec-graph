@@ -85,6 +85,41 @@ register with its key as the anchor.**
 - **Only rows of a table.** A specification a heading declares inside a
   register file has no cells to hold to a vocabulary, and is read as before.
 
+*Amended 2026-12-12.* **A row can carry its key as an explicit anchor.**
+GitHub and Forgejo give a table row no anchor, so `review.md#refund-limit`
+lands at the top of the rendered page, and a register that wants the link to
+land on the row writes an anchor into its key cell:
+`` | <a id="refund-limit"></a>`refund-limit` | ``. Read as before, the anchor
+was one of the file's, which a link's anchor is matched against before the
+rows, so every citation of such a row bound to the register file; and the
+row's key kept the element, so every row read as removed and added under a
+new id. A documentation site that adopted row anchors measured 226 relations
+moved from rows to their file.
+
+- **The form**: the key cell opens with one element with nothing in it,
+  closed by its own end tag, carrying an `id`, or a `name` on an `<a>`, as
+  any other anchor is read. An element anywhere else in the cell, one with
+  something in it, or a self-closed one is not read as the row's anchor.
+- **The key is the rest of the cell**, read as before. A register reads the
+  same with row anchors and without them, and `spec-graph diff` between the
+  two reports no change in documents or relations.
+- **The anchor names the row where its id is the key as written**, with or
+  without the code span, in its case: `review.md#refund-limit` reaches the
+  row before any heading or other anchor of the file of that name. In any
+  register, configured or not, as a row's key is.
+- **An anchor that is not the key is the file's**, as any `id` is:
+  `<a id="refund-window"></a>`refund-limit`` makes `#refund-window` reach the
+  file, and `#refund-limit` the row by its key. Binding `#refund-window` to
+  the row would make a slip in either name invisible: nothing says the two
+  are one. A case slip, `<a id="Refund-Limit"></a>`refund-limit``, is one as
+  well, since a forge that keeps ids as written does not reach it from
+  `#refund-limit`.
+- **`mismatched-row-anchor`**, a warning: a row of a configured register
+  whose key cell opens with an anchor that is not its key, at the key cell.
+  A table read as a register only by its headers is left alone: it may keep
+  an old anchor on purpose
+  ([ADR-0006](0006-false-positives-cost-more.md)).
+
 ## Consequences
 
 A repository that configures no `registers` sees one change: a link to a

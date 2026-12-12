@@ -136,6 +136,7 @@ follows `npx --no-install @spec-family/` at a prompt.
 | `duplicate-key` | error | A key a configured register gives to a second row, which the graph leaves out |
 | `unknown-register-status` | error | A row of a configured register with no status, or one the configuration does not know |
 | `incomplete-register-row` | error | A row of a configured register that lacks what its status asks for |
+| `mismatched-row-anchor` | warn | A row of a configured register whose key cell opens with an anchor that is not its key, which a link reaches the file by |
 | `malformed-release-target` | warn | A parenthesis in a configured register's status cell that opens with `before` and is not `(before vX.Y.Z)`, or a second target in one cell |
 | `unmet-release-target` | error | Under `check --release`, an open row of a configured register whose target is that release or an earlier one, or with none where `"untargeted": "major"` and the release is a major one |
 | `incomplete-protocol` | error | A measurement protocol that lacks a field the configuration asks of it |

@@ -101,9 +101,11 @@ the baseline again (ADR-0033).
 run of `check`, `query` or `graph`. `"any"`, the default, binds it to
 everything spec-graph knows to name a place by ([References](references.md)).
 `"rendered"` binds it only to what GitHub and Forgejo render as an anchor,
-exactly and in its case: a heading's GitHub anchor (`-1`, `-2` for repeats),
-an `id` on an element, a `name` on an `<a>`, and a register row's own
-anchor ([Registers](registers.md)). An item's id, a row's key, spec-graph's own
+exactly and in its case: a heading's GitHub anchor (`-1`, `-2` for repeats,
+counted over the headings that render, none inside an HTML block), an `id`
+on an element, a `name` on an `<a>`, each where it
+renders as an element, and a register row's own anchor
+([Registers](registers.md)). An item's id, a row's key, spec-graph's own
 slug, a loose spelling, a case slip and a heading's `{#id}` are then
 `broken-reference`, and the hint says what the default would have bound
 (ADR-0034). Anything but the two words is refused.

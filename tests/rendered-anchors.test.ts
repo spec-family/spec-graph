@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EXIT_FAILED, EXIT_OK, main, parseArgs, UsageError } from '../src/cli.js';
 import { parseConfig } from '../src/config.js';
-import { renderedAnchorsOf, scanMarkdown } from '../src/markdown.js';
+import { renderedAnchorsOf, renderedView, scanMarkdown } from '../src/markdown.js';
 import { analyseSources } from '../src/runner.js';
 
 /**
@@ -206,7 +206,7 @@ describe('a broken anchor under "rendered"', () => {
 describe('the anchors a set of headings renders', () => {
   it('are each heading\'s GitHub anchor and each id and <a> name, as written', () => {
     const scanned = scanMarkdown('# A_b\n\n## A_b\n\n<A NAME=" Spaced "></A> <b id=Bold></b> <i name="no"></i>\n\n    <a id="code"></a>\n');
-    expect([...renderedAnchorsOf(scanned.headings, scanned.masks.structure)]).toEqual(['a_b', 'a_b-1', ' Spaced ', 'Bold']);
+    expect([...renderedAnchorsOf(renderedView(scanned))]).toEqual(['a_b', 'a_b-1', ' Spaced ', 'Bold']);
   });
 });
 

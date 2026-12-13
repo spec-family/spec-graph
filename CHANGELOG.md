@@ -15,6 +15,9 @@ records.
 
 A register row's phase is read from its status word alone.
 
+`"anchors": "rendered"` reads raw HTML as GitHub and Forgejo render it. A
+repository that does not set the mode sees no change.
+
 ### Changed
 
 - **A register row's phase is the term its status cell opens with**
@@ -29,6 +32,22 @@ A register row's phase is read from its status word alone.
   document's status, and a heading's in a register, are read whole as
   before. `work in progress`, `in review` and `under review` are status
   terms of their own, read as draft as they were.
+
+### Fixed
+
+- **The rendered mode no longer binds what renders as text**
+  (ADR-0034, amended 2026-12-12). A heading inside an HTML block of any of
+  CommonMark's seven kinds - under a `<details>` or `<div>` with no blank
+  line before it, after `<?php`, `<!DOCTYPE` or `<![CDATA[`, under a
+  custom tag or a lone closing tag on its own line - gives no anchor, and
+  GitHub's `-1`, `-2` are counted over the headings that render. An `id`
+  counts only on a tag CommonMark reads as raw HTML, on an element both
+  forges keep: `\<span id="x">`, an `id` in an image's description, a
+  link's title or a reference definition, and `<x-note id="x">` give none.
+  An unclosed `<textarea>`, `<title>` or another element whose content a
+  parser reads as text, or a sanitizer drops with it, takes the headings
+  after it off the page. Each such link is now `broken-reference` under the
+  mode.
 
 ## 0.28.0
 

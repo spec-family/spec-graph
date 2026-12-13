@@ -33,6 +33,8 @@ import { isStatusHeading, isTemplateFile, opensRetired, phaseFromPath, phaseOf, 
 import {
   anchorsOf,
   renderedAnchorsOf,
+  renderedView,
+  type RenderedView,
   findClaims,
   findCommitReferences,
   isMarkdownLine,
@@ -937,6 +939,9 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
     frontMatter: toRecord(entries),
   };
 
+  // What the forges render of the file, read once for it and its regions.
+  const rendered = renderedView(scanned);
+
   // Every region but the first: a heading section, or a row of a register kept
   // as a table.
   const subSpecifications = regions
@@ -947,6 +952,7 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
         containerId: identity.id,
         input,
         scanned,
+        rendered,
         directives,
         index,
         file,
@@ -995,7 +1001,7 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
   const ownReferences = allReferences.filter((reference) => belongsTo(reference, identity.id, allItems));
   const misreadKeys = misreadRelationKeys(byKey, identity.id, at);
   const anchors = anchorsOf(scanned.headings, scanned.masks.structure);
-  const renderedAnchors = renderedAnchorsOf(scanned.headings, scanned.masks.structure);
+  const renderedAnchors = renderedAnchorsOf(rendered);
 
   const filled = subSpecifications.map((spec) => ({
     ...spec.extracted,
@@ -1043,6 +1049,8 @@ interface RegionInput {
   readonly containerId: string;
   readonly input: ExtractInput;
   readonly scanned: ScannedDocument;
+  /** The file as the forges render it (`renderedView`). */
+  readonly rendered: RenderedView;
   readonly directives: readonly Directive[];
   readonly index: LineIndex;
   readonly file: string;
@@ -1114,7 +1122,7 @@ function buildRegion(context: RegionInput): BuiltRegion {
   const headings = scanned.headings.filter((h) => h.start >= region.start && h.start < region.end);
   const structure = scanned.masks.structure.slice(region.start, region.end);
   const anchors = anchorsOf(headings, structure);
-  const renderedAnchors = renderedAnchorsOf(headings, structure);
+  const renderedAnchors = renderedAnchorsOf(context.rendered, region.start, region.end);
 
   // Relations a table declares by column, typed by the header the author wrote.
   // A target the cell lists is as deliberate as front matter. A clause of

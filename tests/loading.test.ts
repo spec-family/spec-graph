@@ -28,6 +28,7 @@ const LOADERS: Readonly<Record<string, () => Promise<unknown>>> = {
   glob: () => import('../src/glob.js'),
   graph: () => import('../src/graph.js'),
   history: () => import('../src/history.js'),
+  'html-blocks': () => import('../src/html-blocks.js'),
   identity: () => import('../src/identity.js'),
   index: () => import('../src/index.js'),
   lifecycle: () => import('../src/lifecycle.js'),

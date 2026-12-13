@@ -866,42 +866,10 @@
    "count": 1
   },
   {
-   "file": "src/html-blocks.ts",
-   "mutator": "BlockStatement",
-   "original": "{ let p = at; while (text.charAt(p) === ' ' || text.charAt(p) === '\\t') p += 1; if (text.startsWith('\\r\\n', p)) p += 2; else if (text.charAt(p) === '\\n' || text.charAt(p) === '\\r') p += 1; while (text.charAt(p) === ' ' || text.charAt(p) === '\\t') p += 1; return p; }",
-   "replacement": "{}",
-   "kind": "clock",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "ArithmeticOperator",
-   "original": "segments.length - 2",
-   "replacement": "segments.length + 2",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "BooleanLiteral",
-   "original": "false",
-   "replacement": "true",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
    "file": "src/identity.ts",
    "mutator": "CallExpression",
    "original": "add(id);",
    "replacement": ";",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "ConditionalExpression",
-   "original": "!heading",
-   "replacement": "false",
    "kind": "unexplained",
    "count": 1
   },
@@ -999,7 +967,7 @@
    "original": "value.trim()",
    "replacement": "value",
    "kind": "unexplained",
-   "count": 2
+   "count": 1
   },
   {
    "file": "src/identity.ts",
@@ -1014,30 +982,6 @@
    "mutator": "Regex",
    "original": "/[\\s._-]+/g",
    "replacement": "/[\\s._-]/g",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "Regex",
-   "original": "/^([A-Za-z]{1,15}[\\s._-]?\\d{1,6})(?:[\\s._-]|$)/",
-   "replacement": "/^([A-Za-z]{1,15}[\\s._-]?\\d{1,6})(?:[\\s._-])/",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "Regex",
-   "original": "/^(\\d{1,6})(?:[\\s._-]|$)/",
-   "replacement": "/^(\\d{1,6})(?:[\\s._-])/",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/identity.ts",
-   "mutator": "Regex",
-   "original": "/^[#([]+/",
-   "replacement": "/[#([]+/",
    "kind": "unexplained",
    "count": 1
   },
@@ -1076,24 +1020,8 @@
   {
    "file": "src/lifecycle.ts",
    "mutator": "ConditionalExpression",
-   "original": "cleaned.length < 200",
-   "replacement": "true",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/lifecycle.ts",
-   "mutator": "ConditionalExpression",
    "original": "phase === 'retired'",
    "replacement": "true",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/lifecycle.ts",
-   "mutator": "EqualityOperator",
-   "original": "cleaned.length < 200",
-   "replacement": "cleaned.length <= 200",
    "kind": "unexplained",
    "count": 1
   },
@@ -1103,7 +1031,7 @@
    "original": "' '",
    "replacement": "\"\"",
    "kind": "unexplained",
-   "count": 2
+   "count": 1
   },
   {
    "file": "src/lifecycle.ts",

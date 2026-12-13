@@ -254,9 +254,9 @@ tools share, whose code is copied into `src/vendor/` and checked by hash rather
 than installed. So the whole package is auditable in an afternoon — and nothing
 in the pipeline can take longer than its input.
 
-**Verified, not just covered.** 3,302 tests; 99.61% statement and 99.88% line
+**Verified, not just covered.** 3,366 tests; 99.61% statement and 99.88% line
 coverage. Coverage says a line ran, so the suite is also held to its mutants -
-97.66% of 13,729 detected in CI's last full sweep, and a pull request fails on
+97.76% of 13,827 detected in CI's last full sweep, and a pull request fails on
 a mutant of a line it changes that no test detects - because a vocabulary entry or a boundary
 condition can be weakened by an ordinary-looking refactor without a single test
 going red. [ADR-0007](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0007-mutation-testing.md) is straight about what

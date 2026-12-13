@@ -11,7 +11,7 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.30.0
 
 A file's name is read as spec-core's `records` reads it, so a dated record
 is its own document and a name that is a whole slug holds no number. Runs

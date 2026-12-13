@@ -70,6 +70,15 @@ it, in the same statement: a sentence, a paragraph, a list item or a table cell.
   and `amended by`, `blocked by` and `blocks` or `blocking`, `depends on` and
   `depended on by` - the second of each pair points back at the document that
   wrote it.
+- A status that names its successor, `Superseded by ADR-0009`, is a
+  `supersedes` relation from the successor. Each link in it is one
+  successor, its destination where that names a document and its label
+  where it does not; the rest is split at `,`, `;`, `、`, `，`, `；` and a
+  standalone `and`, never inside a name, so `Superseded by
+  2026-12-01-cache-and-queue` names one record. `` ` `` and `*` are taken
+  off, and `_` where it opens or closes a word. A record's name there is a
+  deliberate reference, and one that names nothing is a broken one; any
+  other word is read as prose is.
 - A phrase that follows the reference makes the reference its subject -
   `[ADR-0009](0009.md) supersedes this` - except a `depends-on` or `assumes`
   phrase: `[ADR-0002](0002.md) requires a migration` says nothing about this

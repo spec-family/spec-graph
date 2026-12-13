@@ -149,10 +149,26 @@ family and every phase a plan names in prose a broken reference, 33 of 34
 errors on one repository with no configuration, and the others were PHASE-0
 too and left the graph. One repository's release notes were 302 files read
 as V-1, of which the graph kept one. The words are a table,
-`NOT_A_FAMILY_OF_DOCUMENTS` in `src/identity.ts`. A citation in prose that
+`NOT_A_FAMILY_OF_DOCUMENTS`, spec-core's since 2026-12-13. A citation in prose that
 resolves to nothing is reported because its family is one here, so its hint
 names the flag that passes the family over and the file that made it one,
 the first read in it.
+
+*Amended 2026-12-13.* **A slug name is no number**
+([the record](../records/2026-12-13-a-slug-name-is-no-number.md)). A
+file's name is read by spec-core's `records`, one reading for the family.
+A name a date opens, `2026-11-11-x.md`, is its own id with no number, and
+its title is not read for one: it was `ADR-2026` in `docs/decisions/`, and
+every record of one year one document. A whole slug read as a number of a
+family its directory is not, `docs/rules/oauth2-login.md` as `OAUTH-2`, is
+`slug-read-as-number`, and is named by its stem where it declares the stem
+as its `id`; an `id` that only repeats a name its directory numbers changes
+nothing, and a title's number of the directory's family stands. A heading
+whose whole text is a slug opens with no number, as a title and as a region.
+A citation finds the id it spells before one that folds to its key, two
+that fold to it are an `ambiguous-reference`, and `duplicate-id` names a
+specification left out for its id and each kept id that folds to another's.
+A record's name in a status's successor is a deliberate reference.
 
 Link constructs are blanked before prose is scanned for bare identifiers, so a
 citation written as `[ADR-7](https://example.com/adr-7)` yields one reference

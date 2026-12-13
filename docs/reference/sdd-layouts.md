@@ -16,6 +16,13 @@ no configuration:
   record: its unticked tasks are what was left, and citing it is normal.
 - **Kiro.** Each of `.kiro/specs/<feature>/requirements.md`, `design.md` and
   `tasks.md`.
+- **Dated records.** `docs/records/YYYY-MM-DD-<slug>.md` is a document named
+  by its whole file name, `2026-12-13-one-grammar`, with no number, and
+  cited as `[[2026-12-13-one-grammar]]` or by a link. A rule written as a
+  heading that is a slug, `## oauth2-login` in `docs/rules/`, is part of
+  its file and no document of its own, and a link to it is a link to the
+  file's heading
+  ([References](references.md#a-records-name)).
 
 Their agents' instructions are orientation documents, held to the paths and
 commands they name once named:

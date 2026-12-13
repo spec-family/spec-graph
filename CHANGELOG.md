@@ -11,7 +11,7 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.29.0
 
 A register row's phase is read from its status word alone.
 

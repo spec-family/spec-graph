@@ -216,6 +216,13 @@ describe('a sanitizer', () => {
     expect(rendered('x <plaintext> y </plaintext>\n\n## h\n')).toEqual([]);
   });
 
+  it('ends at an end tag the HTML tokenizer ends it at, attributes and all', () => {
+    for (const end of ['</style x>', '</STYLE/>', '</style\t>', '</style\n>', '</style\f>', '</style\r>', '</style >', '</style>']) {
+      expect(rendered(`x <style> y ${end} z\n\n## h\n`), JSON.stringify(end)).toEqual(['h']);
+    }
+    expect(rendered('x <style> y </stylex> </style-x> </style:\n\n## h\n')).toEqual([]);
+  });
+
   it('takes the page from inside an HTML block, after an end tag before it, and a heading whose own tag opens first', () => {
     expect(rendered('<div>\n<xmp>\n</div>\n\n## h\n')).toEqual([]);
     expect(rendered('x </style> <style> y\n\n## h\n')).toEqual([]);

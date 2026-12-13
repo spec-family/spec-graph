@@ -118,8 +118,9 @@ found (`src/html-blocks.ts`, `renderedView` in `src/markdown.ts`):
   `noframes` and `noscript` (raw text), and `plaintext`, which nothing
   ends - or that bluemonday drops with its content - `frame`, `frameset`,
   `nostyle` and `object` - takes everything up to its end tag, or the end
-  of the document, off the page. The tables cite each source beside each
-  entry.
+  of the document, off the page. The end tag is the tokenizer's: `</`, the
+  name, then whitespace, `/` or `>`, so `</style x>` ends it too. The tables
+  cite each source beside each entry.
 
   *Measured on GitHub, 2026-12-12:* GitHub drops `<x-note id="x">` and
   `<script id="x">` with their ids, and escapes or drops `<textarea>`,

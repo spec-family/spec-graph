@@ -222,7 +222,9 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
         const element = tag.name.toLowerCase();
         resume = tag.end;
         if (SWALLOWING_ELEMENTS.has(element)) {
-          const close = new RegExp(`</${element}[ \\t\\r\\n]*>`, 'gi');
+          // The tokenizer's appropriate end tag: the name, then whitespace, `/` or
+          // `>`. Attributes may follow, and the region ends where the tag starts.
+          const close = new RegExp(`</${element}(?=[\\t\\n\\f\\r />])`, 'gi');
           close.lastIndex = tag.end;
           // `plaintext` has no end: nothing after its start tag is markup.
           resume = element === 'plaintext' ? visible.length : (close.exec(visible)?.index ?? visible.length);

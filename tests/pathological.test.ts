@@ -21,7 +21,7 @@ import { analyseSources, type Source } from '../src/runner.js';
  *
  * Every unprintable character below is written as an escape. A NUL byte in a
  * source file makes it read as binary to grep, diff and review tooling, which
- * is why CLAUDE.md forbids one in this repository at all - and writing this
+ * is why AGENTS.md forbids one in this repository at all - and writing this
  * file the careless way proved the point before the test ever ran.
  */
 

@@ -234,6 +234,7 @@ describe('the files of this repository', () => {
         'README.md',
         'CHANGELOG.md',
         'CONTRIBUTING.md',
+        'AGENTS.md',
         'CLAUDE.md',
         'docs/adr/0021-releases-are-published-by-ci.md',
         '.github/workflows/release.yml',

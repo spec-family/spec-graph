@@ -71,7 +71,7 @@ describe('the source tree', () => {
     // escape for a word boundary, and it shipped: an empty code span, in the
     // repository and in the published package. The check above looks for one
     // character, and never at the changelog or the ADRs.
-    const prose = [...walk('docs'), 'CHANGELOG.md', 'CLAUDE.md'];
+    const prose = [...walk('docs'), 'CHANGELOG.md', 'AGENTS.md', 'CLAUDE.md'];
     const control = (code: number): boolean => (code < 32 && code !== 9 && code !== 10) || code === 127;
     const offenders = [...files, ...prose].filter((file) => {
       const text = readFileSync(file, 'utf8');
@@ -81,7 +81,7 @@ describe('the source tree', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('keeps I/O at the edges, as CLAUDE.md claims', () => {
+  it('keeps I/O at the edges, as AGENTS.md claims', () => {
     // The claim is load-bearing: it is why `analyseSources()` can be a
     // first-class entry point and why the tests can build pathological corpora
     // in memory. A governance document that misstates it is the drift this
@@ -92,7 +92,7 @@ describe('the source tree', () => {
     const imports = /(?:from|import\()\s*'(?:node:)?fs(?:\/promises)?'/;
     const touchesDisk = [...walk('src')].filter((file) => imports.test(readFileSync(file, 'utf8')));
     expect(touchesDisk.sort()).toEqual(EDGES.sort());
-    for (const edge of EDGES) expect(readFileSync('CLAUDE.md', 'utf8')).toContain(edge.replace('src/', ''));
+    for (const edge of EDGES) expect(readFileSync('AGENTS.md', 'utf8')).toContain(edge.replace('src/', ''));
   });
 
   it('is committed with LF line endings', () => {

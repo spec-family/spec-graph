@@ -602,14 +602,17 @@ function duplicateIds(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit):
   for (const ids of corpus.foldedIds) {
     // Each id after the first collides with every one before it, and renaming
     // it settles all of them: one finding an id, at the id, naming the first.
+    // The first alone is related, as the message names it: listing every
+    // other id made K findings of K places, a million for a thousand ids.
     const [first, ...later] = ids;
+    const firstAt = related(corpus.nodes.get(first!)!.at, `"${first!}" folds to the same key`);
     for (const id of later) {
       emit('duplicate-id', () => ({
         message: `"${id}" differs from "${first!}" only in case or separators, so a citation spelled as neither matches both`,
         at: corpus.nodes.get(id)!.at,
         nodes: [id, first!],
         target: first!,
-        related: ids.filter((other) => other !== id).map((other) => related(corpus.nodes.get(other)!.at, `"${other}" folds to the same key`)),
+        related: [firstAt],
         hint: 'rename one of them, or declare an id for one that a citation can tell apart from the other',
       }));
     }
@@ -630,7 +633,10 @@ function slugsReadAsNumbers(corpus: ResolvedCorpus, emit: Emit): void {
       at: read.at,
       nodes: [read.id],
       related: [],
-      hint: `write "id: ${read.name}" in its front matter to name it by its file and start no family, or "id: ${read.id}" to keep the number`,
+      // `pep-0008.md` is PEP-0008, and `oauth2-login.md` is no OAUTH-2:
+      // only the file can say which it is, and the number kept for a slug
+      // silences this rule over the prose citations it started.
+      hint: `if "${read.name}" is a name, write "id: ${read.name}" in its front matter to name it by its file and start no family; only if the file is ${read.id} itself, write "id: ${read.id}" to keep the number`,
     }));
   }
 }

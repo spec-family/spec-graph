@@ -234,7 +234,7 @@ describe('slug-read-as-number', () => {
         'docs/notes/auth-sessions.md',
         'warn',
         'named "auth-sessions", it is read as OAUTH-2 from its title, a number of a family its directory does not name',
-        'write "id: auth-sessions" in its front matter to name it by its file and start no family, or "id: OAUTH-2" to keep the number',
+        'if "auth-sessions" is a name, write "id: auth-sessions" in its front matter to name it by its file and start no family; only if the file is OAUTH-2 itself, write "id: OAUTH-2" to keep the number',
         ['OAUTH-2'],
       ],
     ]);
@@ -384,6 +384,19 @@ describe('ids that fold to one key', () => {
     ]);
   });
 
+  it('relate each finding to the first id alone, so K ids give K - 1 places and not K squared', async () => {
+    // `abcdefghijklm` and each spelling with one hyphen in it: 13 ids, one key.
+    const word = 'abcdefghijklm';
+    const ids = [word, ...Array.from({ length: word.length - 1 }, (_, i) => `${word.slice(0, i + 1)}-${word.slice(i + 1)}`)];
+    const files = Object.fromEntries(ids.map((id) => [`docs/records/${id}.md`, '# X\n']));
+    const found = (await analyse(files)).diagnostics.filter((d) => d.rule === 'duplicate-id');
+    expect(found).toHaveLength(ids.length - 1);
+    const first = found[0]!.target!;
+    expect(found.flatMap((d) => d.related.map((r) => `${r.at.file} ${r.note}`))).toEqual(
+      found.map(() => `docs/records/${first}.md "${first}" folds to the same key`),
+    );
+  });
+
   it('are the corpus\'s folded ids, and an id no other folds with is none', async () => {
     const { corpus } = await analyse({ 'docs/records/set-up-ci.md': '# A\n', 'docs/notes/setup-ci.md': '# B\n', 'docs/notes/use-postgres.md': '# C\n' });
     expect(corpus.foldedIds).toEqual([['set-up-ci', 'setup-ci']]);
@@ -403,8 +416,8 @@ describe('ids that fold to one key', () => {
       'docs/c/Setup_CI.md': '# C\n',
     });
     expect(diagnostics.filter((d) => d.rule === 'duplicate-id').map((d) => [d.nodes, d.related.length])).toEqual([
-      [['setup-ci', 'set-up-ci'], 2],
-      [['Setup_CI', 'set-up-ci'], 2],
+      [['setup-ci', 'set-up-ci'], 1],
+      [['Setup_CI', 'set-up-ci'], 1],
     ]);
   });
 

@@ -159,7 +159,7 @@ describe('a citation in prose that resolves to nothing', () => {
       [
         'slug-read-as-number',
         'named "iteration-1", it is read as ITERATION-1 from its name, a number of a family its directory does not name',
-        'write "id: iteration-1" in its front matter to name it by its file and start no family, or "id: ITERATION-1" to keep the number',
+        'if "iteration-1" is a name, write "id: iteration-1" in its front matter to name it by its file and start no family; only if the file is ITERATION-1 itself, write "id: ITERATION-1" to keep the number',
       ],
     ]);
   });

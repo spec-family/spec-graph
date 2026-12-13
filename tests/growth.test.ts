@@ -4,7 +4,7 @@ import type { Source } from '../src/runner.js';
 
 /**
  * Four times the input visits about four times the elements: no stage may
- * take longer than what it reads (CLAUDE.md).
+ * take longer than what it reads (AGENTS.md).
  *
  * A guard on the shape of the cost, which a bound in seconds cannot hold.
  * Three stages grew with the square of their input, and a bound in seconds

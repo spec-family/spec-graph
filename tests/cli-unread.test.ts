@@ -13,7 +13,7 @@ import { EXIT_ERROR, EXIT_FAILED, EXIT_OK, HELP, main, parseArgs, UsageError } f
  * again 2026-10-09 and on 2026-10-12). Beside every refusal stands the
  * nearest input that is still taken, with no new line: a tool that stops a
  * correct run is switched off (ADR-0006). Every test that writes to disk
- * writes under a directory named for its process (CLAUDE.md).
+ * writes under a directory named for its process (AGENTS.md).
  */
 
 interface Run {

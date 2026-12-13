@@ -175,7 +175,7 @@ CLAUDE.md and CONTRIBUTING.md gave more than thirty.
   `analyse` walks the repository once for this, the first time it is
   asked, past the directories a walk skips by default.
 
-spec-graph configures `orientation` for its own CLAUDE.md and
+spec-graph configures `orientation` for its own AGENTS.md and
 CONTRIBUTING.md, with `src` among its roots, and holds both to it.
 
 *Amended 2026-12-05.* **An orientation document's imports, a

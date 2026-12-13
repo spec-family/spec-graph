@@ -7,7 +7,7 @@ import { EXIT_ERROR, EXIT_FAILED, EXIT_OK, HELP, main, parseArgs, UsageError } f
  * names it, never a run that reads it as if it had not been given (ADR-0010,
  * amended 2026-10-09). Each refusal stands beside the nearest input that is
  * still taken, which is the half that matters. Every test that writes to disk
- * writes under a directory named for its process (CLAUDE.md).
+ * writes under a directory named for its process (AGENTS.md).
  */
 
 /** One document citing a standard its repository does not hold: one error. */

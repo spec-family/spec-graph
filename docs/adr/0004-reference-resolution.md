@@ -159,11 +159,14 @@ the first read in it.
 file's name is read by spec-core's `records`, one reading for the family.
 A name a date opens, `2026-11-11-x.md`, is its own id with no number, and
 its title is not read for one: it was `ADR-2026` in `docs/decisions/`, and
-every record of one year one document. A whole slug read as a number of a
-family its directory is not, `docs/rules/oauth2-login.md` as `OAUTH-2`, is
+every record of one year one document. A whole slug read as a number of no
+known family, `docs/rules/oauth2-login.md` as `OAUTH-2`, is
 `slug-read-as-number`, and is named by its stem where it declares the stem
-as its `id`; an `id` that only repeats a name its directory numbers changes
-nothing, and a title's number of the directory's family stands. A heading
+as its `id`. A known family's number, ADR, RFC, KEP, PROPOSAL, DESIGN, PRD
+or SPEC, is never foreign, in any directory: an `id` that only repeats such
+a name changes nothing, and a title's number of such a family stands. Nor
+does an `id` change a name that takes no foreign number: `sprint-12.md`
+with `id: sprint-12` stays `SPRINT-12`. A heading
 whose whole text is a slug opens with no number, as a title and as a region.
 A citation finds the id it spells before one that folds to its key, two
 that fold to it are an `ambiguous-reference`, and `duplicate-id` names a

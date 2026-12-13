@@ -132,7 +132,7 @@ every tool of the family
   that opens with a number gives it one as before:
   `docs/adr/use-postgres.md` titled `# ADR-0007: Use Postgres` is
   `ADR-0007`.
-- **A whole slug read as a number of a family its directory is not** -
+- **A whole slug read as a number of no known family** -
   `docs/rules/oauth2-login.md` as `OAUTH-2`, or `auth-sessions.md` titled
   `# OAuth2 sessions` - is `slug-read-as-number`. The number made `OAUTH`
   a family, and the prose `OAuth1` a broken reference. Declare the stem
@@ -145,9 +145,16 @@ every tool of the family
   ---
   ```
 
-  An `id` that only repeats a name its directory numbers changes nothing:
-  `docs/adr/adr-0001-use-postgres.md` with `id: adr-0001-use-postgres`, as
-  Docusaurus writes it, is `ADR-0001`.
+  A known family's number, ADR, RFC, KEP, PROPOSAL, DESIGN, PRD or SPEC, is
+  never foreign, in any directory, so an `id` that only repeats such a name
+  changes nothing: `docs/adr/adr-0001-use-postgres.md` with
+  `id: adr-0001-use-postgres`, as Docusaurus writes it, is `ADR-0001`, and
+  so is the same file in `docs/architecture/` or at the root. Nor does an
+  `id` where the name takes no foreign number: `sprint-12.md` with
+  `id: sprint-12` is `SPRINT-12`, as it was. A slug that opens with a known
+  family's prefix and a number, `rfc-2119-notes.md`, is that number and has
+  no escape. A numbered record of a family not among them, `pep-0008.md`,
+  still warns, and `id: PEP-0008` keeps its number.
 - **A heading that is a whole slug holds no number.** `## oauth2-login` is
   a rule's name, not `OAUTH-2`: it is no region however its status reads,
   and `# adr-0007` names no `ADR-0007`. `## ADR-0007: Sharding` is read as

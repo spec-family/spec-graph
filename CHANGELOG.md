@@ -30,9 +30,9 @@ change below that can is listed under Changed.
   family exists, a numbered title is still a citation:
   `docs/adr/2026-11-12-real.md` titled `# ADR-0009: Real` cites ADR-0009,
   which it no longer is, and fails as `broken-reference` at its own first
-  line though nothing else cites it. A declared `id` still names it. A date the calendar has no day of,
-  `2026-02-30-x`, is a problem `--verbose` names, and the name is still the
-  id.
+  line though nothing else cites it. A declared `id` still names it. A date
+  the calendar has no day of, `2026-02-30-x`, is a problem `--verbose`
+  names, and the name is still the id.
 - **A heading that is a whole slug holds no number.** `## adr-7` and
   `## oauth2-login` under a status line are no regions, and a citation that
   reached one is `broken-reference`, an error. A title that is a whole slug
@@ -42,16 +42,22 @@ change below that can is listed under Changed.
   such a citation itself: `docs/adr/sharding.md` titled `# adr-0007` fails
   as `broken-reference` at its first line, though nothing else cites it.
   `## ADR-0007: Sharding` and `# ADR-0007: Sharding` are read as before.
-- **A whole slug read as a number of another family is named by the `id`
-  that declares it** (V2). `docs/rules/oauth2-login.md` with
-  `id: oauth2-login` was `OAUTH-2` and is `oauth2-login`, without an edit,
-  and a citation of `OAUTH-2` is `broken-reference`; its title is no
-  longer read for a number of another family. An `id` that repeats a name
-  its directory numbers changes nothing: `docs/adr/adr-0001-use-postgres.md`
-  with `id: adr-0001-use-postgres`, as Docusaurus writes it, is `ADR-0001`,
-  and `docs/adr/use-postgres.md` titled `# ADR-0007: Use Postgres` stays
-  `ADR-0007` with `id: use-postgres`. A part's name declared as itself,
-  `id: sprint-12` in `sprint-12.md`, was `SPRINT-12` and is `sprint-12`.
+- **A whole slug read as a foreign number is named by the `id` that
+  declares it** (V2). A number is foreign where it is none of the known
+  families', ADR, RFC, KEP, PROPOSAL, DESIGN, PRD and SPEC, in any
+  directory. `docs/rules/oauth2-login.md` with `id: oauth2-login` was
+  `OAUTH-2` and is `oauth2-login`, without an edit, and a citation of
+  `OAUTH-2` is `broken-reference`; its title is no longer read for a
+  foreign number. An `id` that repeats a name holding a known family's
+  number changes nothing: `docs/adr/adr-0001-use-postgres.md` with
+  `id: adr-0001-use-postgres`, as Docusaurus writes it, is `ADR-0001`, in
+  `docs/architecture/` too, and `docs/adr/use-postgres.md` titled
+  `# ADR-0007: Use Postgres` stays `ADR-0007` with `id: use-postgres`.
+  Nor does one where the name takes no foreign number: `id: sprint-12` in
+  `sprint-12.md` is `SPRINT-12`, as it was. A slug that opens with a known
+  family's prefix and a number, `rfc-2119-notes.md`, is that number and has
+  no escape; a numbered record of a family not among them, `pep-0008.md`,
+  still warns, and `id: PEP-0008` keeps its number.
 - **A citation finds the id it spells first** (D4). Two ids that fold to
   one key, `set-up-ci` and `setup-ci` or `2026-11-11-a-bc` and
   `2026-11-11-ab-c`, were one entry of the index, the last, so an exact
@@ -98,13 +104,14 @@ change below that can is listed under Changed.
 ### Added
 
 - **`slug-read-as-number`**, a warning and an error under `--strict`: a
-  file whose name is a whole slug took a number of a family its directory is
-  not, from its name or its title, `docs/rules/oauth2-login.md` as
-  `OAUTH-2`. The number made `OAUTH` a family, and the prose `OAuth1` a
-  broken reference. The hint offers `id: <stem>` where the name is a slug,
-  which names the file by it and starts no family, and `id:` with the
-  number only where the file is that numbered record: kept for a slug, the
-  number silences the rule over the prose citations it started.
+  file whose name is a whole slug took a number of none of the known
+  families, in any directory, from its name or its title,
+  `docs/rules/oauth2-login.md` as `OAUTH-2`. The number made `OAUTH` a
+  family, and the prose `OAuth1` a broken reference. The hint offers
+  `id: <stem>` where the name is a slug, which names the file by it and
+  starts no family, and `id:` with the number only where the file is that
+  numbered record: kept for a slug, the number silences the rule over the
+  prose citations it started.
 - **`duplicate-id`**, a warning and an error under `--strict`: a file or a
   region left out of the graph for an id another already has, and each kept
   id after the first that differs from another only in case or separators.

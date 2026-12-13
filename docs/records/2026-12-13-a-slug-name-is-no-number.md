@@ -48,22 +48,37 @@ as recommended". spec-graph reads a name through `records`:
   A declared `id` still names it. A date the calendar has no day of,
   `2026-02-30-x`, is a parse problem, and the name is still its id (D1, D2).
 - **A numbered name is read as before**, with one escape: a whole slug whose
-  number is no family its directory names, `docs/records/oauth2-login.md`,
-  is named by its stem where its front matter or its directive declares the
-  stem as its `id`, and its title is then not read for a number. An `id`
-  that only repeats a name its directory numbers, as Docusaurus writes
-  `id: adr-0001-use-postgres` in `docs/adr/`, changes nothing (D6).
+  number is foreign, `docs/records/oauth2-login.md`, is named by its stem
+  where its front matter or its directive declares the stem as its `id`,
+  and its title is then not read for a number (D6). A number is foreign
+  where it is none of the known families', ADR, RFC, KEP, PROPOSAL, DESIGN,
+  PRD and SPEC, in any directory: Docusaurus writes
+  `id: adr-0001-use-postgres` in `docs/adr/` and in `docs/architecture/`
+  alike, and the number stands in both.
 - **A slug name is its own id**, and its title is read for a number as
-  before. With the stem declared as its `id`, a title's number of another
-  family is not read; one of its directory's still is, so
-  `docs/adr/use-postgres.md` titled `# ADR-0007: Use Postgres` stays
-  `ADR-0007`.
+  before. With the stem declared as its `id`, a title's foreign number is
+  not read; a known family's still is, so `docs/adr/use-postgres.md` or
+  `docs/architecture/use-postgres.md` titled `# ADR-0007: Use Postgres`
+  stays `ADR-0007`.
+- **The escape is only where it is needed**: where the stem or the title,
+  read without the declaration, would fire `slug-read-as-number`. Anywhere
+  else an `id` that repeats the file's name is read as before, so
+  `sprint-12.md` with `id: sprint-12` stays `SPRINT-12`, and `v1-2.md`
+  with `id: v1-2` stays `V1-2`.
 - **`slug-read-as-number`**, a warning and an error under `--strict`, names
-  a whole-slug file that took a number of a family its directory is not,
-  from its name or its title. Its hint offers both declarations: the stem,
-  which starts no family, or the number, which keeps it. The rule and the
-  escape ask spec-core's `recordNameOfFile` and `isForeignNumber`, so they
-  cannot drift apart.
+  a whole-slug file that took a foreign number from its name or its title.
+  Its hint offers `id: <stem>` if the name is a slug, which starts no
+  family, and the number only if the file is that numbered record, which
+  keeps it. The rule and the escape are one call, spec-core's
+  `slugReadAsNumber`, which reads a title through `numberOfTitle` as the
+  graph does, so they cannot drift apart.
+- **The residue.** A slug that opens with a known family's prefix and a
+  number, `adr-7-notes`, `rfc-2119-notes`, `kep-1-x`, `proposal-2-x`,
+  `design-3-x`, `prd-4-x` or `spec-5-x`, is that family's number, warns
+  nothing, and has no escape: an `id` that repeats it changes nothing. A
+  numbered record of a family spec-core does not know, `pep-0008.md`,
+  `prop-0001-x.md` or `dec-0002-y.md`, still warns, and `id:` with its
+  number keeps it.
 - **A heading that is a whole slug opens with no number**, as a title or as
   a region: `## oauth2-login` is no region, and `# adr-0007` over
   `sharding.md` names nothing (D3).
@@ -90,7 +105,7 @@ as recommended". spec-graph reads a name through `records`:
 | Reader | Its numbered reading | How it fails closed |
 | --- | --- | --- |
 | The file's name (`identify`) | `oauth2-login.md` as `OAUTH-2` | `slug-read-as-number` names it, and `id: oauth2-login` takes the number back |
-| A title (`headingId`) | `# OAuth2 sessions` over a slug name | a whole-slug title gives no number; any other is `slug-read-as-number` and the escape |
+| A title (spec-core's `numberOfTitle`) | `# OAuth2 sessions` over a slug name | a whole-slug title gives no number; any other foreign one is `slug-read-as-number` and the escape |
 | A heading's region | `## oauth2-login` as `OAUTH-2` | a whole-slug heading is no region; a region left out is `duplicate-id` |
 | Prose (`BARE_REF`) | `OAuth1`, and `the rules are in oauth2-login` read as `OAUTH-2` while a slug name has started the family: an edge to the wrong document | `slug-read-as-number` names the name that started the family, and the escape removes it. This closes only under `--strict` (T3): by default it is a warning beside a wrong edge. The positions property in `tests/record-names.test.ts` lists it as spec-core's vector does, the class `prose-slug-read-as-number` |
 | The folded index (`normaliseRef`) | `setup-ci` reached by `set-up-ci` | exact-first lookup, `ambiguous-reference` and `duplicate-id` |
@@ -102,16 +117,21 @@ as recommended". spec-graph reads a name through `records`:
   names none, a dropped file is a finding, and a successor the tail now
   reads can be broken, live or unreciprocated. `CHANGELOG.md` lists each.
 - `docs/rules/oauth2-login.md` with `id: oauth2-login` already written
-  changes id without an edit, from `OAUTH-2` to `oauth2-login`, and so does a
-  part's name declared as itself, `id: sprint-12` in `sprint-12.md`, which
-  was `SPRINT-12`: a declaration that only restates a name names the file by
-  it.
+  changes id without an edit, from `OAUTH-2` to `oauth2-login`. A part's
+  name declared as itself, `id: sprint-12` in `sprint-12.md`, stays
+  `SPRINT-12`: the name takes no foreign number, so there is nothing for
+  the escape to take back.
 - spec-core has no reader of a bare number, so `BARE_NUMBER` stays in
   `identity.ts` for a declared `7` and a cited `#0007`.
 - `tests/record-names.test.ts` runs spec-core's conformance vector through
   `extractDocument` and `headingId`, and fails on a disagreement the vector
-  does not list; spec-graph's one listed stem exception is
-  `docs/adr/use-postgres.md`, whose title keeps `ADR-0007`. It runs P3 against
+  does not list. spec-graph's listed stem exceptions are three of `title`,
+  `docs/adr/use-postgres.md` and `docs/architecture/use-postgres.md`, whose
+  titles keep `ADR-0007`, and `docs/records/auth-sessions.md`, `OAUTH-2` by
+  its title without its `id`; and five of `declared-id`, `sprint-12`,
+  `phase-1`, `week-3`, `v1-2` and `phase2-3`, whose declarations keep
+  their numbers. It holds `slug-read-as-number` to the vector's `slugNumber`
+  column on every row, with and without the stem declared. It runs P3 against
   spec-core's frozen copy of 0.29.0's reading of a name, and the positions
   property with the prose class above.
 

@@ -139,7 +139,11 @@ describe('files left out for a duplicate id', () => {
     expect(formatReport(result, { ascii: true })).toContain('\n! 2 files left out for a duplicate id\n\n');
     const off = await check('dup', { 'duplicate-id': 'off' });
     expect(formatMarkdown(off).endsWith('\n\n2 files left out for a duplicate id (--verbose names them).\n')).toBe(true);
-    expect(formatMarkdown(off, { verbose: true })).toContain('- `docs/b/notes.md:1:1` duplicate document id');
+    const verboseOff = formatMarkdown(off, { verbose: true });
+    expect(verboseOff).toContain('- `docs/b/notes.md:1:1` duplicate document id');
+    // The list names them, so the count no longer points at --verbose.
+    expect(verboseOff).toContain('\n\n2 files left out for a duplicate id.\n');
+    expect(verboseOff).not.toContain('--verbose names them');
   });
 
   it('are each still a problem in the JSON, as its count promises', async () => {

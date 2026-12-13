@@ -170,7 +170,8 @@ function skipWhitespace(text: string, at: number): number {
   return p;
 }
 
-function isLetter(code: number): boolean {
+/** An ASCII letter in either case. */
+export function isLetter(code: number): boolean {
   return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
 }
 
@@ -219,7 +220,8 @@ export function htmlBlocksOf(scan: MarkdownScan): HtmlBlock[] {
   const { lines, text } = scan;
   const blocks: HtmlBlock[] = [];
   const headingLines = new Set<number>();
-  for (const heading of scan.headings) headingLines.add(heading.form === 'atx' ? heading.line : heading.endLine);
+  // A setext heading's last line is its underline; an ATX heading has one line.
+  for (const heading of scan.headings) headingLines.add(heading.endLine);
   const carried = carriedLines(scan);
   const containers = containerColumns(scan);
 
@@ -238,8 +240,9 @@ export function htmlBlocksOf(scan: MarkdownScan): HtmlBlock[] {
       if (outside || (line.blank && open.kind.end === null)) {
         finish(line.line - 1, null);
       } else {
-        const end = open.kind.end === null ? null : open.kind.end.exec(text.slice(line.line === open.line ? open.start : line.start, line.end));
-        if (end !== null) finish(line.line, (line.line === open.line ? open.start : line.start) + end.index + end[0].length);
+        // The opening line was searched when the block opened, so this is a later one.
+        const end = open.kind.end === null ? null : open.kind.end.exec(text.slice(line.start, line.end));
+        if (end !== null) finish(line.line, line.start + end.index + end[0].length);
         depthAbove = line.quoteDepth;
         paragraph = false;
         continue;
@@ -272,11 +275,12 @@ function carriedLines(scan: MarkdownScan): Set<number> {
   let r = 0;
   for (const line of scan.lines) {
     const lead = line.contentStart + (line.content.length - line.content.trimStart().length);
+    // mutation-equivalent next-line EqualityOperator `ranges[r]!.end <= lead` -> `ranges[r]!.end < lead`: a range that ends at the lead holds no lead, and the next starts at or after it, so not before the line.
     while (r < ranges.length && ranges[r]!.end <= lead) r += 1;
     // Ranges do not overlap: a span and a comment never nest, so the first
-    // one not ended before the lead is the only one that can hold it.
+    // one not ended at the lead is the only one that can hold it.
     const range = ranges[r];
-    if (range !== undefined && range.start < line.start && lead < range.end) out.add(line.line);
+    if (range !== undefined && range.start < line.start) out.add(line.line);
   }
   return out;
 }
@@ -297,11 +301,12 @@ function carriedLines(scan: MarkdownScan): Set<number> {
 function containerColumns(scan: MarkdownScan): (line: ScannedLine) => { item: boolean; column: number; rest: string; restStart: number } {
   const { text } = scan;
   const items = scan.listItems;
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a string's column and end line are undefined, which compare false, so it is never popped, never a line's container, and the column below it is 0, as with none.
   const stack: { column: number; endLine: number }[] = [];
   let next = 0;
   return (line) => {
     while (stack.length > 0 && stack[stack.length - 1]!.endLine < line.line) stack.pop();
-    let opened: { column: number; at: number; checkbox: boolean } | null = null;
+    let opened: { column: number; at: number } | null = null;
     while (next < items.length && items[next]!.line === line.line) {
       const item = items[next]!;
       next += 1;
@@ -311,14 +316,14 @@ function containerColumns(scan: MarkdownScan): (line: ScannedLine) => { item: bo
       const width = spaces >= 1 && spaces <= 4 ? spaces : 1;
       const column = item.indent + item.marker.length + width;
       at += width;
-      while (stack.length > 0 && stack[stack.length - 1]!.column > item.indent) stack.pop();
+      // An item at an indent left of the top's column is the top's sibling or an
+      // outer one's, so the top ended on an earlier line and is popped above.
       stack.push({ column, endLine: item.endLine });
-      opened = { column, at, checkbox: item.checkbox !== null };
+      opened = { column, at };
     }
     if (opened !== null) {
-      // A checkbox is the start of a paragraph, so nothing after it opens a block.
-      const rest = opened.checkbox ? '' : text.slice(opened.at, line.end);
-      return { item: true, column: opened.column, rest, restStart: opened.at };
+      // A checkbox starts with `[`, so it opens no block.
+      return { item: true, column: opened.column, rest: text.slice(opened.at, line.end), restStart: opened.at };
     }
     let low = 0;
     let high = stack.length;

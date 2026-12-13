@@ -298,6 +298,14 @@ describe('a tag', () => {
       expect(read(text), text).toBeNull();
     }
   });
+
+  it('takes tabs and one line ending of any kind as whitespace, and letters and digits to the ends of their ranges', () => {
+    for (const gap of ['\t', '\r\n', '\r', '\n\t', ' \t\r\n\t ']) expect(readTag(`<a${gap}id="x">`, 0)?.attributes, JSON.stringify(gap)).toEqual([{ name: 'id', value: 'x' }]);
+    expect(readTag('<Az0 b9=1>', 0)).toEqual({ name: 'Az0', closing: false, attributes: [{ name: 'b9', value: '1' }], end: 10 });
+    expect(readTag('<Za>', 0)?.name).toBe('Za');
+    for (const text of ['<@>', '<[>', '<`>', '<{>']) expect(readTag(text, 0), text).toBeNull();
+    expect(readTag('> <a b="y', 2)).toBeNull();
+  });
 });
 
 describe('the Manager\'s reproduction', () => {
@@ -342,5 +350,122 @@ describe('the reading', () => {
       renderedView(scanned);
       expect(performance.now() - started, opener).toBeLessThan(1000);
     }
+  });
+});
+
+describe('where CommonMark draws a block\'s lines', () => {
+  const BLOCK_ELEMENTS = [
+    'address', 'article', 'aside', 'base', 'basefont', 'blockquote', 'body', 'caption', 'center', 'col', 'colgroup', 'dd', 'details',
+    'dialog', 'dir', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure', 'footer', 'form', 'frame', 'frameset', 'h1', 'h2', 'h3', 'h4',
+    'h5', 'h6', 'head', 'header', 'hr', 'html', 'iframe', 'legend', 'li', 'link', 'main', 'menu', 'menuitem', 'nav', 'noframes', 'ol',
+    'optgroup', 'option', 'p', 'param', 'search', 'section', 'source', 'summary', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'title',
+    'tr', 'track', 'ul',
+  ];
+
+  it.each(BLOCK_ELEMENTS)('opens a block of type 6 on </%s>, which ends a paragraph', (element) => {
+    expect(rendered(`para\n</${element.toUpperCase()}>\n## x\n`)).toEqual([]);
+  });
+
+  it.each(['pre', 'script', 'style', 'textarea'])('opens no block on </%s> alone, which is not type 7', (element) => {
+    expect(rendered(`</${element.toUpperCase()}>\n## x\n`)).toEqual(['x']);
+  });
+
+  it.each([
+    { open: '<pre>', close: '</pre>' },
+    { open: '<!--', close: '-->' },
+    { open: '<?x', close: '?>' },
+    { open: '<!X', close: '>' },
+    { open: '<![CDATA[', close: ']]>' },
+  ])('of types 1 to 5 opens on $open after a paragraph\'s line, ending it', ({ open, close }) => {
+    expect(rendered(`para\n${open}\n## x\n${close}\n\n## y\n`)).toEqual(['y']);
+  });
+
+  it('of type 1 after a paragraph\'s line holds what would open another kind', () => {
+    expect(rendered('para\n<script>\n<!-- <a id="q"></a>\n</script>\n## y\n')).toEqual(['y']);
+  });
+
+  it('opens only where its marker starts the line', () => {
+    expect(rendered('a <!X\n## h\n')).toEqual(['h']);
+    expect(rendered('a <div>\n## h\n')).toEqual(['h']);
+    expect(rendered('<![CDATA[ x\n## h\n]]>\n\n## k\n')).toEqual(['k']);
+  });
+
+  it('of type 7 opens after a heading, a thematic break, a blank line and a block, and not after a paragraph\'s line', () => {
+    const after = (lead: string) => rendered(`${lead}\n<x-note>\n## h\n`);
+    expect(after('T\n===')).toEqual(['t']);
+    expect(after('* * *')).toEqual([]);
+    expect(after('- - -')).toEqual([]);
+    expect(after('_ _ _')).toEqual([]);
+    expect(after('x\n')).toEqual([]);
+    expect(after('<?x\n?>')).toEqual([]);
+    expect(after('<?x ?>')).toEqual([]);
+    expect(after('___ x')).toEqual(['h']);
+    expect(after('x ***')).toEqual(['h']);
+    expect(after('a `code\nspan` x')).toEqual(['h']);
+  });
+
+  it('opens after at most three columns of indentation inside its container', () => {
+    expect(rendered('para\n   <div>\n## h\n')).toEqual([]);
+    expect(rendered('para\n  <div>\n## h\n')).toEqual([]);
+    expect(rendered('para\n     <div>\n## h\n')).toEqual(['h']);
+    expect(rendered('- a\n     <div>\n  ## x\n')).toEqual([]);
+    expect(rendered('a ?>\n   <?x\n## h\n?>\n')).toEqual([]);
+  });
+
+  it('says where an end marker on a later line ends', () => {
+    expect(htmlBlocksOf(scanMarkdown('<?x\n ab ?> c\n')).map((block) => block.close)).toEqual([10]);
+  });
+
+  it('does not open on a line whose lead is inside a comment or a code span from above', () => {
+    expect(rendered('x <!-- a\n<div> -->\n## h\n\n`c` y\n')).toEqual(['h']);
+    expect(rendered('<!-- a -->\n\nx <!--\n<div> -->\n## h\n')).toEqual(['h']);
+    expect(rendered(`x <!--\n<div>-->${' '.repeat(10)}\n## h\n`)).toEqual(['h']);
+    expect(rendered('x <!-- a -->\n   <div>\n## h\n')).toEqual([]);
+  });
+
+  it('reads a list item\'s column from the spaces after its marker, and a line\'s container from the items open over it', () => {
+    expect(rendered('-   <div>\n    ## h\n')).toEqual([]);
+    expect(rendered('-    <div>\n     ## h\n')).toEqual([]);
+    expect(rendered('-\n  <div>\n ## h\n')).toEqual(['h']);
+    expect(rendered('-     code\n\n  <div>\n ## h\n')).toEqual(['h']);
+    expect(rendered('- a\n\npara\n    <div>\n  ## h\n')).toEqual(['h']);
+    expect(rendered('- a\n  -    b\n      <div> `<span id="q"></span>`\n')).toEqual([]);
+  });
+});
+
+describe('what the tag scan hides', () => {
+  it('hides a block of types 3 to 5 that runs to the end of the document', () => {
+    for (const open of ['<?x', '<!X', '<![CDATA[']) expect(rendered(`${open}\n\n<a id="q"></a>\n`), open).toEqual([]);
+  });
+
+  it('reads tags and images inside a block as the block passes them through', () => {
+    expect(rendered('<div>\n![<span id="q"></span>](x.png)\n</div>\n')).toEqual(['q']);
+    expect(rendered('![[<span id="q"></span>w]]')).toEqual(['q']);
+    expect(rendered('<span id="a\\" title="b"></span>')).toEqual(['a\\']);
+  });
+
+  it('skips each processing instruction, declaration and CDATA section to its own end marker', () => {
+    expect(rendered('a <?a <a id="p"></a> ?> <?b <a id="q"></a> ?> <a id="r"></a>')).toEqual(['r']);
+    expect(rendered('a <![CDATA[ <?x]]> <a id="q"></a> ?>')).toEqual(['q']);
+    expect(rendered('xa id="q">')).toEqual([]);
+    expect(rendered('<span id></span> <a name></a>')).toEqual([]);
+  });
+
+  it('gives no anchor to a heading that opens with a swallowing element, whose text GitHub escapes and a parser reads as markup', () => {
+    expect(rendered('<xmp> t\n---\n')).toEqual([]);
+  });
+});
+
+describe('the view', () => {
+  it('holds each heading that renders and each id, at its offset', () => {
+    expect(renderedView(scanMarkdown('## a\n\n<span id="b"></span>\n'))).toEqual({ headings: [{ start: 0, anchor: 'a' }], ids: [{ start: 6, id: 'b' }] });
+  });
+
+  it('gives a part the anchors from its start up to, not including, its end', () => {
+    const view = renderedView(scanMarkdown('## a <span id="o"></span>\n\n## b <span id="p"></span>\n\n## c <span id="q"></span>\n'));
+    const [, b, c] = view.headings;
+    const [, p, q] = view.ids;
+    expect([...renderedAnchorsOf(view, b!.start, c!.start)].sort()).toEqual(['b-', 'p']);
+    expect([...renderedAnchorsOf(view, p!.start, q!.start)].sort()).toEqual(['c-', 'p']);
   });
 });

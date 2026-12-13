@@ -17,7 +17,7 @@ import type { FrontMatterBlock, Heading, Link, MarkdownScan, ScannedLine } from 
 import { githubSlug, slugify } from './vendor/spec-core/markdown/index.js';
 import { maskRanges, type Range } from './vendor/spec-core/text/index.js';
 
-import { htmlBlocksOf, readTag } from './html-blocks.js';
+import { htmlBlocksOf, isLetter, readTag } from './html-blocks.js';
 
 export { bindToItems, findClaims, findCommitReferences, scanMarkdown, slugify } from './vendor/spec-core/markdown/index.js';
 export type {
@@ -144,11 +144,11 @@ export interface RenderedView {
  * **Inline HTML**, outside every block: a tag CommonMark reads as raw HTML
  * (`readTag`) is an element, and every inline construct that holds a tag
  * without rendering one is blanked first: a code span and a comment (the
- * structure mask), a `<` after an odd run of backslashes, an autolink, a
- * link's destination and title, a reference definition, and an image, whose
- * description renders as its `alt` text. A link's text, emphasis, a
- * heading's text, a table cell and a wiki link, which no forge reads as one,
- * render the tags in them.
+ * structure mask), a `<` after an odd run of backslashes, a link's
+ * destination and title, a reference definition, and an image, whose
+ * description renders as its `alt` text; an autolink holds no space, so no
+ * tag with an attribute. A link's text, emphasis, a heading's text, a table
+ * cell and a wiki link, which no forge reads as one, render the tags in them.
  *
  * **Sanitizers**: an id counts only on an element both forges keep,
  * `KEPT_ELEMENTS`; and a start tag of an element whose content an HTML parser
@@ -164,11 +164,13 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
   const { text, lines, masks } = scanned;
   const blocks = htmlBlocksOf(scanned);
   const blockType = new Uint8Array(lines.length + 1);
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a string has no start and no end, and spec-core's mergeRanges drops a range that does not end after its start.
   const hidden: Range[] = [];
   for (const block of blocks) {
     for (let line = block.line; line <= block.endLine; line += 1) blockType[line] = block.type;
     const blockEnd = lines[block.endLine - 1]!.end;
     if (block.type === 1) hidden.push({ start: lines[block.line - 1]!.start, end: blockEnd });
+    // mutation-equivalent next-line ConditionalExpression `block.type >= 3` -> `true`: a block of type 2 is a comment from its start to its close, or to the end of the document, which both masks blank already.
     else if (block.type >= 3 && block.type <= 5) hidden.push({ start: block.start, end: block.close ?? blockEnd });
   }
   const inBlock = (offset: number): boolean => blockType[scanned.index.positionAt(offset).line]! !== 0;
@@ -181,6 +183,7 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
     source += mask.slice(line.start, line.end) + text.slice(line.end, lines[line.line]?.start ?? text.length);
   }
   let backslashes = 0;
+  // mutation-equivalent next-line EqualityOperator `at < text.length` -> `at <= text.length`: past the end the code is NaN, which is neither `<` nor a backslash.
   for (let at = 0; at < text.length; at += 1) {
     const ch = text.charCodeAt(at);
     if (ch === 0x3c && backslashes % 2 === 1 && !inBlock(at)) hidden.push({ start: at, end: at + 1 });
@@ -191,7 +194,8 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
     // A definition renders nothing, its title included, which the scan's
     // extent stops short of: to the end of its line.
     if (link.form === 'definition') hidden.push({ start: link.start, end: lines[scanned.index.positionAt(link.end).line - 1]!.end });
-    else if (link.form === 'autolink' || (link.image && link.form !== 'wiki')) hidden.push({ start: link.start, end: link.end });
+    // An autolink holds no space, so no tag with an attribute opens in one.
+    else if (link.image && link.form !== 'wiki') hidden.push({ start: link.start, end: link.end });
     else if (link.form === 'inline') hidden.push({ start: link.targetStart, end: link.end });
   }
   const visible = maskRanges(source, hidden);
@@ -200,35 +204,34 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
   const swallowed: Range[] = [];
   // Where an end marker is known to be missing, at or after any later search.
   const missing = new Set<string>();
-  const endOf = (marker: string, from: number): number => {
-    if (missing.has(marker)) return -1;
-    const found = visible.indexOf(marker, from);
-    if (found === -1) missing.add(marker);
-    return found;
-  };
   let at = visible.indexOf('<');
   while (at !== -1) {
     let resume = at + 1;
     const marker = otherRawHtml(visible, at);
-    const tag = marker === null ? readTag(visible, at) : null;
     if (marker !== null) {
       // A processing instruction, a declaration or a CDATA section is raw
       // HTML with no element in it, to its end marker; without one it is text.
-      const end = endOf(marker, at + 2);
-      if (end !== -1) resume = end + marker.length;
-    } else if (tag !== null && !tag.closing) {
-      const element = tag.name.toLowerCase();
-      resume = tag.end;
-      if (SWALLOWING_ELEMENTS.has(element)) {
-        const close = new RegExp(`</${element}[ \\t\\r\\n]*>`, 'gi');
-        close.lastIndex = tag.end;
-        // `plaintext` has no end: nothing after its start tag is markup.
-        resume = element === 'plaintext' ? visible.length : (close.exec(visible)?.index ?? visible.length);
-        swallowed.push({ start: at, end: resume });
-      } else if (KEPT_ELEMENTS.has(element)) {
-        for (const attribute of tag.attributes) {
-          const attributeName = attribute.name.toLowerCase();
-          if (attribute.value !== null && (attributeName === 'id' || (attributeName === 'name' && element === 'a'))) ids.push({ start: at, id: attribute.value });
+      if (!missing.has(marker)) {
+        const end = visible.indexOf(marker, at + 2);
+        if (end === -1) missing.add(marker);
+        else resume = end + marker.length;
+      }
+    } else {
+      const tag = readTag(visible, at);
+      if (tag !== null && !tag.closing) {
+        const element = tag.name.toLowerCase();
+        resume = tag.end;
+        if (SWALLOWING_ELEMENTS.has(element)) {
+          const close = new RegExp(`</${element}[ \\t\\r\\n]*>`, 'gi');
+          close.lastIndex = tag.end;
+          // `plaintext` has no end: nothing after its start tag is markup.
+          resume = element === 'plaintext' ? visible.length : (close.exec(visible)?.index ?? visible.length);
+          swallowed.push({ start: at, end: resume });
+        } else if (KEPT_ELEMENTS.has(element)) {
+          for (const attribute of tag.attributes) {
+            const attributeName = attribute.name.toLowerCase();
+            if (attribute.value !== null && (attributeName === 'id' || (attributeName === 'name' && element === 'a'))) ids.push({ start: at, id: attribute.value });
+          }
         }
       }
     }
@@ -259,11 +262,7 @@ export function renderedView(scanned: ScannedDocument): RenderedView {
 function otherRawHtml(text: string, at: number): string | null {
   if (text.startsWith('<?', at)) return '?>';
   if (text.startsWith('<![CDATA[', at)) return ']]>';
-  return text.charAt(at + 1) === '!' && isAsciiLetter(text.charCodeAt(at + 2)) ? '>' : null;
-}
-
-function isAsciiLetter(code: number): boolean {
-  return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
+  return text.charAt(at + 1) === '!' && isLetter(text.charCodeAt(at + 2)) ? '>' : null;
 }
 
 /**

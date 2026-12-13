@@ -110,11 +110,6 @@ export interface SlugNumber {
  */
 type NumberRead = { readonly prefix: string | null; readonly digits: string; readonly number: number };
 
-/** A number one piece of evidence gives a document. */
-interface Candidate extends NumberRead {
-  readonly from: 'declared' | SlugNumber['from'];
-}
-
 export interface IdentityInput {
   /** Repository-relative POSIX path. */
   readonly path: string;
@@ -208,21 +203,19 @@ export function identify(input: IdentityInput): DocumentIdentity {
   const named = slug?.escaped === true;
 
   // Only a spelling that yields a number decides anything below, so only those
-  // are kept. `digits` is the number as it was written there, `prefix` as its
-  // family was, and `from` says which evidence gave it.
-  const candidates: Candidate[] = [];
+  // are kept. `digits` is the number as it was written there, and `prefix` as
+  // its family was.
+  const candidates: NumberRead[] = [];
 
-  if (!named) {
-    const declared = declaredId === null ? null : declaredNumber(declaredId.trim());
-    if (declared !== null) candidates.push({ ...declared, from: 'declared' });
-    // `0007-sharding-the-write-path.md` and `kep-1234-foo.md` both start with
-    // the identifier, and spec-core reads the leading token. A name with a
-    // date's shape is never a number: `2026-11-11-x.md` was ADR-2026, and
-    // every dated record of a year the same document.
-    if (reading?.kind === 'numbered') {
-      const { prefix, digits, number } = reading;
-      candidates.push({ prefix, digits, number, from: 'stem' });
-    }
+  const declared = !named && declaredId !== null ? declaredNumber(declaredId.trim()) : null;
+  if (declared !== null) candidates.push(declared);
+  // `0007-sharding-the-write-path.md` and `kep-1234-foo.md` both start with
+  // the identifier, and spec-core reads the leading token. A name with a
+  // date's shape is never a number: `2026-11-11-x.md` was ADR-2026, and
+  // every dated record of a year the same document.
+  if (!named && reading?.kind === 'numbered') {
+    const { prefix, digits, number } = reading;
+    candidates.push({ prefix, digits, number });
   }
 
   // A title is prose *about* a document, so it names one only where nothing has
@@ -256,8 +249,7 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // `# ADR-0007: Use Postgres` stays ADR-0007 (ADR-0004).
   const titled = reading !== null && !templateNamed && !named && (reading.kind === 'slug' || reading.kind === 'other') ? numberOfTitle(input.heading) : null;
   if (titled !== null) {
-    const { prefix, digits, number } = titled;
-    candidates.push({ prefix, digits, number, from: 'title' });
+    candidates.push(titled);
   }
 
   const numbered = candidates[0];
@@ -323,9 +315,11 @@ export function identify(input: IdentityInput): DocumentIdentity {
 
   // A foreign number read from a whole-slug name is what made OAUTH a family
   // and the prose "OAuth1" a broken reference. It is reported where the
-  // escape would take it back and has not, and where the graph used it: a
-  // number the file declares is meant.
-  const slugNumber: SlugNumber | null = slug !== null && !slug.escaped && numbered?.from === slug.from ? { name: slug.name, from: slug.from } : null;
+  // escape would take it back and has not, and where the graph used it,
+  // which is wherever the file declares no number: the name's number, from
+  // its stem or its title, is then the first candidate. A number the file
+  // declares is meant.
+  const slugNumber: SlugNumber | null = slug !== null && !slug.escaped && declared === null ? { name: slug.name, from: slug.from } : null;
   const unrealDate = reading?.kind === 'dated' && !reading.real ? { name: stem, date: reading.date } : null;
 
   return { id, family, number, aliases: [...aliases], slugNumber, unrealDate };

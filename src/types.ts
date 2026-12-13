@@ -434,6 +434,21 @@ export interface DuplicateId {
 }
 
 /**
+ * A file whose name is a whole slug, read as a number of a family its
+ * directory is not: `docs/rules/oauth2-login.md` as OAUTH-2
+ * (`slug-read-as-number`).
+ */
+export interface SlugReadAsNumber {
+  /** The id the number gave it. */
+  readonly id: string;
+  /** The stem, which `id:` declares to name the file by it. */
+  readonly name: string;
+  /** Whether the number came from the file's name or from its title. */
+  readonly from: 'stem' | 'title';
+  readonly at: SourceRef;
+}
+
+/**
  * A commit a document names, `commit "Subject"` or `commit 1a2b3c4`, and
  * the node that names it: the item or the row it is written in, or else the
  * specification (ADR-0025).
@@ -586,6 +601,8 @@ export type RuleId =
   | 'broken-reference'
   | 'reference-outside-corpus'
   | 'ambiguous-reference'
+  | 'duplicate-id'
+  | 'slug-read-as-number'
   | 'circular-delegation'
   | 'orphaned-obligation'
   | 'unreciprocated-supersession'
@@ -677,6 +694,11 @@ export interface ParseProblem {
    * one.
    */
   readonly unread?: boolean | undefined;
+  /**
+   * A file or region left out of the graph for a duplicate id. A finding at
+   * its place reports it too, and a report a person reads names it once.
+   */
+  readonly leftOut?: boolean | undefined;
 }
 
 export interface AnalysisSummary {

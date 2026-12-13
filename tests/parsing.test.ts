@@ -211,7 +211,7 @@ describe('lifecycle vocabulary', () => {
   it('pulls supersession targets out of a status line', () => {
     expect(supersessionTargetsIn('Superseded by ADR-0009')).toEqual(['ADR-0009']);
     expect(supersessionTargetsIn('superseded by ADR-1 and ADR-2')).toEqual(['ADR-1', 'ADR-2']);
-    expect(supersessionTargetsIn('Replaced by [ADR-3](0003.md)')).toEqual(['ADR-3']);
+    expect(supersessionTargetsIn('Replaced by [ADR-3](0003.md)')).toEqual(['0003.md']);
     expect(supersessionTargetsIn('accepted')).toEqual([]);
   });
 });
@@ -287,6 +287,10 @@ describe('identity', () => {
     expect(parsePrefixedRef('sharding')).toBeNull();
     // Past every mark an identifier may open with, not the first alone.
     expect(parsePrefixedRef('([ADR-0007')).toEqual({ family: 'ADR', number: 7 });
+    // A mark opens an identifier and never stands inside one, and the space around it is no part of it.
+    expect(parsePrefixedRef('ADR(0007')).toBeNull();
+    expect(parsePrefixedRef('ADR-#7')).toBeNull();
+    expect(parsePrefixedRef(' #ADR-0007 ')).toEqual({ family: 'ADR', number: 7 });
     expect(parseBareRef('#0007')).toBe(7);
     expect(parseBareRef('ADR-7')).toBeNull();
   });

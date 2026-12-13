@@ -169,7 +169,7 @@ export {
   splitAnchor,
   ID_KEYS,
 } from './identity.js';
-export type { DocumentIdentity, IdentityInput } from './identity.js';
+export type { DocumentIdentity, IdentityInput, SlugNumber } from './identity.js';
 
 export {
   compileGlob,

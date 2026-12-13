@@ -126,6 +126,8 @@ follows `npx --no-install @spec-family/` at a prompt.
 | `live-supersession` | error | A superseded document still presenting itself as current |
 | `reference-outside-corpus` | warn | A citation naming a real document the include patterns did not reach |
 | `ambiguous-reference` | warn | A citation matching more than one document |
+| `duplicate-id` | warn | A file or section left out of the graph for an id another already has, or two ids that differ only in case or separators, `set-up-ci` and `setup-ci`, which a citation spelled as neither cannot tell apart |
+| `slug-read-as-number` | warn | A file whose name is a whole slug, `oauth2-login.md`, read as a number from its name or its title, `OAUTH-2`, of none of the known families: ADR, RFC, KEP, PROPOSAL, DESIGN, PRD and SPEC |
 | `unreciprocated-supersession` | warn | A retired document that never says what replaced it |
 | `state-conflict` | warn | An item whose two state signals disagree about whether work remains |
 | `unknown-relation-key` | warn | A front-matter key one edit from a relation, carrying what looks like a citation |

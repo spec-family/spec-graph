@@ -31,7 +31,7 @@ import {
   withinOneEdit,
 } from './identity.js';
 import { basenamePosix, dirnamePosix, extnamePosix, resolveFrom } from './paths.js';
-import type { CommandMention, DanglingRef, DocumentNode, Edge, ItemNode, MisreadKey, ParseProblem, SpecNode, SuppressedRef, CommitCitation, DuplicateId, Figure, PathMention, Protocol, RegisterRow } from './types.js';
+import type { CommandMention, DanglingRef, DocumentNode, Edge, ItemNode, MisreadKey, ParseProblem, SpecNode, SuppressedRef, CommitCitation, DuplicateId, Figure, PathMention, Protocol, RegisterRow, SlugReadAsNumber } from './types.js';
 
 export interface ResolveOptions {
   /**
@@ -113,6 +113,14 @@ export interface ResolvedCorpus {
   readonly rows: ReadonlyMap<string, RegisterRow>;
   /** Each specification whose id was already taken, and left out of the graph. */
   readonly duplicates: readonly DuplicateId[];
+  /**
+   * The ids the graph kept that fold to one key, each set in the order the
+   * corpus was read: `set-up-ci` and `setup-ci`. A citation spelled as one
+   * of them reaches it, and one spelled otherwise is ambiguous.
+   */
+  readonly foldedIds: readonly (readonly string[])[];
+  /** Each file the graph kept whose whole-slug name was read as a number of another family. */
+  readonly slugNumbers: readonly SlugReadAsNumber[];
   /** Each measurement protocol, by the id of the item it is (ADR-0028). */
   readonly protocols: ReadonlyMap<string, Protocol>;
   /** Every figure a document marks (ADR-0028). */
@@ -130,7 +138,14 @@ export interface ResolvedCorpus {
  * that is there is never empty and a lookup asks only whether it is there.
  */
 interface Index {
-  readonly byId: Map<string, string>;
+  /** Each id as it is written. */
+  readonly exactId: Map<string, string>;
+  /**
+   * The ids by the key `normaliseRef` folds them to. Two ids can fold to one,
+   * `set-up-ci` and `setup-ci`, and a map from the key to one id kept the
+   * last of them, so an exact citation of the first reached the second.
+   */
+  readonly byFoldedId: Map<string, Set<string>>;
   readonly byAlias: Map<string, Set<string>>;
   /** The literal path of a file. Unique: no two files share one. */
   readonly byPath: Map<string, string>;
@@ -199,6 +214,7 @@ export function resolveCorpus(
       problems.push({
         message: `duplicate document id "${entry.document.id}", already declared by ${existing.path}, so this file is left out of the graph: nothing in it is checked`,
         at: entry.document.at,
+        leftOut: true,
       });
       duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file: entry.containerId === null });
       leftOut.push(entry);
@@ -318,6 +334,10 @@ export function resolveCorpus(
     commits: kept.flatMap((entry) => entry.commits),
     rows,
     duplicates,
+    foldedIds: [...index.byFoldedId.values()].filter((ids) => ids.size > 1).map((ids) => [...ids]),
+    slugNumbers: kept.flatMap(({ identity, document }) =>
+      identity.slugNumber === null ? [] : [{ id: document.id, ...identity.slugNumber, at: document.at }],
+    ),
     protocols: new Map(kept.flatMap((entry) => entry.protocols).map((protocol) => [protocol.id, protocol])),
     figures: kept.flatMap((entry) => entry.figures),
     paths: kept.flatMap((entry) => entry.paths),
@@ -333,7 +353,8 @@ export function resolveCorpus(
 
 function buildIndex(extracted: readonly ExtractedDocument[]): Index {
   const index: Index = {
-    byId: new Map(),
+    exactId: new Map(),
+    byFoldedId: new Map(),
     byAlias: new Map(),
     byPath: new Map(),
     byPathAlias: new Map(),
@@ -353,7 +374,10 @@ function buildIndex(extracted: readonly ExtractedDocument[]): Index {
 
   for (const entry of extracted) {
     const id = entry.document.id;
-    index.byId.set(normaliseRef(id), id);
+    index.exactId.set(id, id);
+    const folded = index.byFoldedId.get(normaliseRef(id)) ?? new Set<string>();
+    folded.add(id);
+    index.byFoldedId.set(normaliseRef(id), folded);
     index.anchors.set(id, entry.anchors);
     index.renderedAnchors.set(id, entry.renderedAnchors);
     index.familyOf.set(id, entry.identity.family);
@@ -613,8 +637,8 @@ function lookupExact(target: string, entry: ExtractedDocument, index: Index): re
     // An id a directory holds, `docs/auth/provider` under `"idScope":
     // "directory"`, is written as a path, and names its document before its
     // last segment names every page that shares it (ADR-0033).
-    const byId = index.byId.get(normaliseRef(resolved));
-    if (byId) return [byId];
+    const byId = byIdentifier(resolveFrom(entry.document.path, target), index);
+    if (byId.length > 0) return byId;
     // A path may still be spelled as an identifier in a nested folder layout.
     const stem = basenamePosix(resolved);
     const byStem = index.byAlias.get(normaliseRef(stem.replace(/\.[^.]+$/, '')));
@@ -625,8 +649,8 @@ function lookupExact(target: string, entry: ExtractedDocument, index: Index): re
   const key = normaliseRef(target);
   if (key.length === 0) return [];
 
-  const byId = index.byId.get(key);
-  if (byId) return [byId];
+  const byId = byIdentifier(target, index);
+  if (byId.length > 0) return byId;
 
   const byAlias = index.byAlias.get(key);
   if (byAlias) return [...byAlias];
@@ -652,6 +676,17 @@ function lookupExact(target: string, entry: ExtractedDocument, index: Index): re
   }
 
   return [];
+}
+
+/**
+ * The documents an identifier names: the one whose id it is as written, or
+ * else every one whose id folds to its key. One of those is the document; two
+ * are an ambiguous reference naming both, never whichever was indexed last.
+ */
+function byIdentifier(written: string, index: Index): readonly string[] {
+  const exact = index.exactId.get(written);
+  if (exact !== undefined) return [exact];
+  return [...(index.byFoldedId.get(normaliseRef(written)) ?? [])];
 }
 
 /* -------------------------------------------------------------------------- */

@@ -28,6 +28,14 @@ const files: Record<string, string> = {
   'dup/docs/b/notes.md': '# Notes\n\nSee [missing](gone.md).\n',
   'dup/docs/c/notes.md': '# Notes\n',
   'dup/docs/kept.md': '# Kept\n',
+  // A problem that is no file left out, in a file the graph keeps.
+  'noise/docs/a/notes.md': '# Notes\n',
+  'noise/docs/b/notes.md': '# Notes\n',
+  'noise/docs/kept.md': '# Kept\n\n<!-- never closed\n',
+  // Two ids that fold to one key, each a date the calendar has none of: the
+  // later's finding and its own problem share its first line.
+  'place/docs/a/2026-02-30-x-y.md': '# A\n',
+  'place/docs/b/2026-02-30-xy.md': '# B\n',
   'regions/docs/register.md': '# Register\n\n## REQ-1: One\n\nStatus: open\n\n## REQ-1: Again\n\nStatus: open\n',
   'big/docs/a.md': '# A\n\nThe history is in [the log](log.md).\n',
   'big/docs/log.md': BIG,
@@ -48,23 +56,63 @@ afterAll(async () => {
   await rm(ROOT, { recursive: true, force: true });
 });
 
-async function check(corpus: string) {
+async function check(corpus: string, severities?: Record<string, 'off'>) {
   const { analyse } = await import('../src/runner.js');
-  return analyse({ root: `${ROOT}/${corpus}`, patterns: ['docs/**/*.md'], maxFileSize: LIMIT });
+  return analyse({ root: `${ROOT}/${corpus}`, patterns: ['docs/**/*.md'], maxFileSize: LIMIT, severities });
 }
 
-async function human(corpus: string, verbose = false): Promise<string[]> {
+/** A place as the reports print it. */
+function formatRefOf(at: { file: string; span: { start: { line: number; column: number } } }): string {
+  return `${at.file}:${at.span.start.line}:${at.span.start.column}`;
+}
+
+async function human(corpus: string, verbose = false, severities?: Record<string, 'off'>): Promise<string[]> {
   const { formatReport } = await import('../src/report.js');
-  return formatReport(await check(corpus), { verbose, ascii: true })
+  return formatReport(await check(corpus, severities), { verbose, ascii: true })
     .split('\n')
-    .filter((line) => / left out | not read: /.test(line));
+    // The notices, which open a line; a finding's message is indented under it.
+    .filter((line) => /^\S.*( left out | not read: )/.test(line));
 }
 
 describe('files left out for a duplicate id', () => {
-  it('are counted in every report, and named under --verbose', async () => {
-    expect(await human('dup')).toEqual(['! 2 files left out for a duplicate id (--verbose names them)']);
-    const verbose = await human('dup', true);
-    expect(verbose).toContain('! 2 files left out for a duplicate id');
+  it('are counted in every report, each named by its duplicate-id finding and not again', async () => {
+    expect(await human('dup')).toEqual(['! 2 files left out for a duplicate id']);
+    expect(await human('dup', true)).toEqual(['! 2 files left out for a duplicate id']);
+    const { formatReport } = await import('../src/report.js');
+    const result = await check('dup');
+    expect(result.diagnostics.filter((d) => d.rule === 'duplicate-id').map((d) => d.at.file)).toEqual(['docs/b/notes.md', 'docs/c/notes.md']);
+    // Nothing is left to list, so no list and no blank line for one.
+    expect(formatReport(result, { verbose: true, ascii: true })).not.toContain('\n\n\n');
+  });
+
+  it('are named under --verbose alone where the rule is off, and the count says so', async () => {
+    const off = { 'duplicate-id': 'off' } as const;
+    expect(await human('dup', false, off)).toEqual(['! 2 files left out for a duplicate id (--verbose names them)']);
+    const verbose = await human('dup', true, off);
+    expect(verbose[verbose.length - 1]).toBe('! 2 files left out for a duplicate id');
+    expect(verbose.filter((line) => line.includes('duplicate document id')).map((line) => line.split(' ')[1])).toEqual([
+      'docs/b/notes.md:1:1',
+      'docs/c/notes.md:1:1',
+    ]);
+  });
+
+  it('leave every other problem listed under --verbose, and out of the count\'s word', async () => {
+    expect(await human('noise')).toEqual(['! 1 file left out for a duplicate id']);
+    const { formatMarkdown, formatReport } = await import('../src/report.js');
+    const noise = await check('noise');
+    expect(formatReport(noise, { verbose: true, ascii: true })).toContain('! docs/kept.md:3:1  a comment opened here is never closed');
+    // A problem at the place of a finding is listed where it is no file left out.
+    const place = await check('place');
+    expect(place.diagnostics.map((d) => [d.rule, formatRefOf(d.at)])).toEqual([['duplicate-id', 'docs/b/2026-02-30-xy.md:1:1']]);
+    expect(
+      formatReport(place, { verbose: true, ascii: true })
+        .split('\n')
+        .filter((line) => line.includes('which is no date')),
+    ).toEqual([
+      '! docs/a/2026-02-30-x-y.md:1:1  "2026-02-30-x-y" opens with 2026-02-30, which is no date',
+      '! docs/b/2026-02-30-xy.md:1:1  "2026-02-30-xy" opens with 2026-02-30, which is no date',
+    ]);
+    expect(formatMarkdown(place, { verbose: true })).toContain('<details><summary>Problems with the input</summary>');
   });
 
   it('are counted in the JSON summary, as files and not as the sections of one', async () => {
@@ -85,9 +133,22 @@ describe('files left out for a duplicate id', () => {
   it('are counted and named alike in the Markdown report, each notice a paragraph of its own', async () => {
     const { formatMarkdown, formatReport } = await import('../src/report.js');
     const result = await check('dup');
-    expect(formatMarkdown(result).endsWith('\n\n2 files left out for a duplicate id (--verbose names them).\n')).toBe(true);
-    expect(formatMarkdown(result, { verbose: true })).toContain('\n2 files left out for a duplicate id.\n\n');
-    expect(formatReport(result, { ascii: true })).toContain('\n! 2 files left out for a duplicate id (--verbose names them)\n\n');
+    expect(formatMarkdown(result).endsWith('\n\n2 files left out for a duplicate id.\n')).toBe(true);
+    // Under --verbose, no list of problems follows: the findings named each file.
+    expect(formatMarkdown(result, { verbose: true }).endsWith('\n\n2 files left out for a duplicate id.\n')).toBe(true);
+    expect(formatReport(result, { ascii: true })).toContain('\n! 2 files left out for a duplicate id\n\n');
+    const off = await check('dup', { 'duplicate-id': 'off' });
+    expect(formatMarkdown(off).endsWith('\n\n2 files left out for a duplicate id (--verbose names them).\n')).toBe(true);
+    expect(formatMarkdown(off, { verbose: true })).toContain('- `docs/b/notes.md:1:1` duplicate document id');
+  });
+
+  it('are each still a problem in the JSON, as its count promises', async () => {
+    const { formatJson } = await import('../src/report.js');
+    const problems = JSON.parse(formatJson(await check('dup'))).problems as { message: string; file: string }[];
+    expect(problems.filter((problem) => problem.message.startsWith('duplicate document id')).map((problem) => problem.file)).toEqual([
+      'docs/b/notes.md',
+      'docs/c/notes.md',
+    ]);
   });
 });
 

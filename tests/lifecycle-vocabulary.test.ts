@@ -270,7 +270,7 @@ describe('the successor a status names', () => {
       'Superseded–ADR-0009',
       'Superseded (ADR-0009)',
       'Superseded by **ADR-0009**',
-      'Superseded by [ADR-0009](0009-sharding.md)',
+      'Superseded by [ADR-0009](https://example.com/adr/9)',
       'Replaced by ADR-0009',
       'Replaced with ADR-0009',
       'Obsoleted by ADR-0009',
@@ -279,6 +279,77 @@ describe('the successor a status names', () => {
     expect(written.map((status) => [status, supersessionTargetsIn(status)])).toEqual(
       written.map((status) => [status, ['ADR-0009']]),
     );
+  });
+
+  it('is a link\'s destination where that names a document, and its label where it does not', () => {
+    // The destination is what the link names; its label is prose about it.
+    expect(supersessionTargetsIn('Superseded by [ADR-0009](0009-sharding.md)')).toEqual(['0009-sharding.md']);
+    expect(supersessionTargetsIn('Superseded by [the rule](../rules/x.md#rule-one)')).toEqual(['../rules/x.md#rule-one']);
+    expect(supersessionTargetsIn('Superseded by [ADR-0009](0009-sharding.md "the new one")')).toEqual(['0009-sharding.md']);
+    expect(supersessionTargetsIn('Superseded by [ADR-0009](https://example.com/adr/9)')).toEqual(['ADR-0009']);
+    expect(supersessionTargetsIn('Superseded by [ADR-0009](diagram.png)')).toEqual(['ADR-0009']);
+    expect(supersessionTargetsIn('Superseded by [ADR-0009]()')).toEqual(['ADR-0009']);
+    // A link is one target, read before the rest is split, wherever it stands.
+    expect(supersessionTargetsIn('Superseded by ADR-1, [ADR-2, and 3](0002.md) and ADR-4')).toEqual(['ADR-1', '0002.md', 'ADR-4']);
+    expect(supersessionTargetsIn('Superseded by [_ADR-2_](https://example.com) and _ADR-3_')).toEqual(['ADR-2', 'ADR-3']);
+    // A link is left whole while the rest is unwrapped: its destination keeps a _ a space stands before.
+    expect(supersessionTargetsIn('Superseded by [x]( _drafts/x.md )')).toEqual(['_drafts/x.md']);
+  });
+
+  it('is a name or a few words, never a sentence', () => {
+    expect(supersessionTargetsIn(`Superseded by ${'x'.repeat(199)}`)).toEqual(['x'.repeat(199)]);
+    expect(supersessionTargetsIn(`Superseded by ${'x'.repeat(200)}`)).toEqual([]);
+    expect(supersessionTargetsIn(`Superseded by [x](${'x'.repeat(196)}.md)`)).toEqual([`${'x'.repeat(196)}.md`]);
+    expect(supersessionTargetsIn(`Superseded by [x](${'x'.repeat(197)}.md)`)).toEqual([]);
+  });
+
+  it('is a record\'s name whole, split only at a standalone and', () => {
+    // Split at `-and-`, `…-cache-and-queue` named nothing: no edge and no finding.
+    expect(supersessionTargetsIn('Superseded by 2026-12-01-cache-and-queue')).toEqual(['2026-12-01-cache-and-queue']);
+    expect(supersessionTargetsIn('Superseded by read-and-write-split')).toEqual(['read-and-write-split']);
+    expect(supersessionTargetsIn('Superseded by x-y and y-z')).toEqual(['x-y', 'y-z']);
+    expect(supersessionTargetsIn('Superseded by x-y\tand\ty-z')).toEqual(['x-y', 'y-z']);
+    expect(supersessionTargetsIn('Superseded by x-y, y-z; z-w')).toEqual(['x-y', 'y-z', 'z-w']);
+    // Unwrapping keeps the space before the word, so the and still stands alone.
+    expect(supersessionTargetsIn('Superseded by x-y and _y-z_')).toEqual(['x-y', 'y-z']);
+    expect(supersessionTargetsIn('Superseded by ADR-1 andADR-2')).toEqual(['ADR-1 andADR-2']);
+    expect(supersessionTargetsIn('Superseded by brand-new')).toEqual(['brand-new']);
+    // A bracket between two words parts them, as a space does: `x-yz` is another name.
+    expect(supersessionTargetsIn('Superseded by x-y(z)')).toEqual(['x-y z']);
+    expect(supersessionTargetsIn('Superseded by (x-y), "y-z"')).toEqual(['x-y', 'y-z']);
+  });
+
+  it('keeps a _ inside a name or a path, and takes off only the _ that wraps a word', () => {
+    expect(supersessionTargetsIn('Superseded by _2026-12-01-x_')).toEqual(['2026-12-01-x']);
+    expect(supersessionTargetsIn('_Superseded by ADR-0009_')).toEqual(['ADR-0009']);
+    expect(supersessionTargetsIn('_Superseded_ by ADR-0009')).toEqual(['ADR-0009']);
+    expect(supersessionTargetsIn('Superseded _by_ ADR-0009')).toEqual(['ADR-0009']);
+    expect(supersessionTargetsIn('Superseded by ADR_0009')).toEqual(['ADR_0009']);
+    expect(supersessionTargetsIn('Superseded by docs/_drafts/x.md')).toEqual(['docs/_drafts/x.md']);
+    expect(supersessionTargetsIn('Superseded by [x](docs/_drafts/x_.md)')).toEqual(['docs/_drafts/x_.md']);
+    expect(supersessionTargetsIn('Superseded by __ADR-0009__, x_')).toEqual(['ADR-0009', 'x']);
+    expect(supersessionTargetsIn('Superseded by ___ADR-0009___')).toEqual(['ADR-0009']);
+    // The words before a link are unwrapped as the rest are.
+    expect(supersessionTargetsIn('_Superseded_ by [ADR-0009](0009-sharding.md)')).toEqual(['0009-sharding.md']);
+    expect(supersessionTargetsIn('Superseded by `ADR-0009` and *ADR-0010*')).toEqual(['ADR-0009', 'ADR-0010']);
+    expect(supersessionTargetsIn('Superseded by x _a_b_ y, a_ b, _x')).toEqual(['x a_b y', 'a b', 'x']);
+  });
+
+  it('is read where a choice stands past the status\'s start, which is no template\'s', () => {
+    expect(supersessionTargetsIn('Superseded by ADR-0009; {a|b} was the choice')).toContain('ADR-0009');
+  });
+
+  // After the cases above, which kill a changed pattern before it reaches a
+  // mebibyte, the template's unanchored among them: Stryker stops a mutant's
+  // run at its first failure, and each would take most of an hour here.
+  it('reads a status of a mebibyte of _ at once, a supersession or not', () => {
+    // From each `_` of a run no space ends, the pattern once scanned the rest
+    // of the run: 80,000 took 20 seconds, and this would take most of an hour.
+    const run = '_'.repeat(1024 * 1024);
+    const started = performance.now();
+    expect(supersessionTargetsIn(`Superseded by x${run}x`)).toEqual([]);
+    expect(supersessionTargetsIn(`Accepted x${run}x`)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('is every one of several', () => {

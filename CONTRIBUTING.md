@@ -58,7 +58,7 @@ files ─▶ markdown.ts ─▶ extract.ts ─▶ resolve.ts ─▶ graph.ts ─
 | `diff.ts` | Two JSON exports compared, naming only the changes it can tell apart. |
 | `glob.ts` / `paths.ts` | Pattern lists, the walk and reference-target matching; POSIX path arithmetic. |
 | `runner.ts` / `cli.ts` | Orchestration and the command line. |
-| `vendor/spec-core/` | spec-core's modules, copied byte for byte: the Markdown scanner and front-matter reader, the line table, the glob dialect and the matcher behind `~=`. Never edited here: see below. |
+| `vendor/spec-core/` | spec-core's modules, copied byte for byte: the Markdown scanner and front-matter reader, the line table, the glob dialect, the matcher behind `~=`, and the reading of a record's name. Never edited here: see below. |
 
 ## Where changes usually go
 
@@ -72,7 +72,8 @@ a code change. That is the whole point of the design:
 - a front-matter relation key → `RELATION_KEYS` in `extract.ts`
 - a resolution marker (`"**Moot**"`) → `MARKERS` in `state.ts`
 - a heading that holds obligations → `OBLIGATION_SECTIONS` in `extract.ts`
-- a specification family directory → `FAMILY_DIRECTORIES` in `identity.ts`
+- a specification family directory → `FAMILY_DIRECTORIES` in spec-core's
+  `records`, changed there and copied again (see below)
 - a front-matter key a register's regions must *not* inherit → `UNINHERITED` in
   `extract.ts` ([ADR-0009](docs/adr/0009-a-specification-is-a-region.md))
 

@@ -33,7 +33,9 @@ trusts:
   `rfcs/` RFCs; `kep/`, `keps/` and `enhancements/` KEPs; and `proposal(s)/`,
   `design(s)/`, `prd(s)/` and `spec(s)/` a family each.
 - **Two candidates is worse than none.** An ambiguous citation is reported, not
-  bound to whichever document was indexed first.
+  bound to whichever document was indexed first. A citation finds the id it
+  spells first, so `[[set-up-ci]]` reaches `set-up-ci` beside `setup-ci`,
+  and one spelled as neither, `[[Set-Up-CI]]`, is ambiguous.
 - **Code never counts.** Links inside fences and inline spans are masked before
   anything is extracted, and link constructs are blanked before prose is scanned,
   so `[ADR-7](https://example.com/adr-7)` yields one reference rather than three.
@@ -113,6 +115,54 @@ the file that made it a family:
 ```text
 > fix the identifier, or add the document it names - or, if it is not a citation, --ignore-family ITERATION passes over the family docs/plans/iteration-1.md started
 ```
+
+## A record's name
+
+A file's name is read as spec-core's `records` reads it, one reading for
+every tool of the family
+([the record](https://github.com/spec-family/spec-graph/blob/main/docs/records/2026-12-13-a-slug-name-is-no-number.md)):
+
+- **A name a date opens is the record's whole name.**
+  `docs/records/2026-12-13-one-grammar.md` is `2026-12-13-one-grammar` in
+  any directory, with no number, and its title is not read for one. A
+  declared `id` still names it. A date the calendar has no day of,
+  `2026-02-30-x`, is a problem `--verbose` names, and the name is still the
+  id.
+- **A name that is a whole slug is its own id**, `use-postgres`, and a title
+  that opens with a number gives it one as before:
+  `docs/adr/use-postgres.md` titled `# ADR-0007: Use Postgres` is
+  `ADR-0007`.
+- **A whole slug read as a number of no known family** -
+  `docs/rules/oauth2-login.md` as `OAUTH-2`, or `auth-sessions.md` titled
+  `# OAuth2 sessions` - is `slug-read-as-number`. The number made `OAUTH`
+  a family, and the prose `OAuth1` a broken reference. Declare the stem
+  and the file is named by it, starts no family, and reads no number from
+  its title:
+
+  ```yaml
+  ---
+  id: oauth2-login
+  ---
+  ```
+
+  A known family's number, ADR, RFC, KEP, PROPOSAL, DESIGN, PRD or SPEC, is
+  never foreign, in any directory, so an `id` that only repeats such a name
+  changes nothing: `docs/adr/adr-0001-use-postgres.md` with
+  `id: adr-0001-use-postgres`, as Docusaurus writes it, is `ADR-0001`, and
+  so is the same file in `docs/architecture/` or at the root. Nor does an
+  `id` where the name takes no foreign number: `sprint-12.md` with
+  `id: sprint-12` is `SPRINT-12`, as it was. A slug that opens with a known
+  family's prefix and a number, `rfc-2119-notes.md`, is that number and has
+  no escape. A numbered record of a family not among them, `pep-0008.md`,
+  still warns, and `id: PEP-0008` keeps its number.
+- **A heading that is a whole slug holds no number.** `## oauth2-login` is
+  a rule's name, not `OAUTH-2`: it is no region however its status reads,
+  and `# adr-0007` names no `ADR-0007`. `## ADR-0007: Sharding` is read as
+  before.
+- **Two names that fold to one key are both kept**, and `duplicate-id`
+  names the second: a citation spelled as one of them reaches it, and one
+  spelled as neither matches both. So is a file or a region left out for an
+  id another already has, beside the count every report gives.
 
 ## When `[[...]]` tags a concept
 

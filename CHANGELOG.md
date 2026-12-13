@@ -11,6 +11,113 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+A file's name is read as spec-core's `records` reads it, so a dated record
+is its own document and a name that is a whole slug holds no number. Runs
+that passed, `--strict` runs above all, can fail after upgrading: every
+change below that can is listed under Changed.
+
+### Changed
+
+- **A name a date opens is the record's whole name**
+  (docs/records/2026-12-13-a-slug-name-is-no-number.md, ADR-0004 amended
+  2026-12-13). `docs/decisions/2026-11-11-x.md` was `ADR-2026`, and the bare
+  `2026` outside a family directory, so every dated record of one year was
+  one document and the graph kept the first. Now it is `2026-11-11-x`, with
+  no number, and the aliases `2026` and `ADR-2026` go; its title is not read
+  for one, so `# Node 22 is the floor` above it is no `NODE-22`. Where its
+  family exists, a numbered title is still a citation:
+  `docs/adr/2026-11-12-real.md` titled `# ADR-0009: Real` cites ADR-0009,
+  which it no longer is, and fails as `broken-reference` at its own first
+  line though nothing else cites it. A declared `id` still names it. A date
+  the calendar has no day of, `2026-02-30-x`, is a problem `--verbose`
+  names, and the name is still the id.
+- **A heading that is a whole slug holds no number.** `## adr-7` and
+  `## oauth2-login` under a status line are no regions, and a citation that
+  reached one is `broken-reference`, an error. A title that is a whole slug
+  names no number either (T4): `sharding.md` titled `# adr-0007` is
+  `sharding`, no longer `ADR-0007`, and a citation of `ADR-0007` that
+  reached it is `broken-reference`. Where ADR is a family, that title is
+  such a citation itself: `docs/adr/sharding.md` titled `# adr-0007` fails
+  as `broken-reference` at its first line, though nothing else cites it.
+  `## ADR-0007: Sharding` and `# ADR-0007: Sharding` are read as before.
+- **A whole slug read as a foreign number is named by the `id` that
+  declares it** (V2). A number is foreign where it is none of the known
+  families', ADR, RFC, KEP, PROPOSAL, DESIGN, PRD and SPEC, in any
+  directory. `docs/rules/oauth2-login.md` with `id: oauth2-login` was
+  `OAUTH-2` and is `oauth2-login`, without an edit, and a citation of
+  `OAUTH-2` is `broken-reference`; its title is no longer read for a
+  foreign number. An `id` that repeats a name holding a known family's
+  number changes nothing: `docs/adr/adr-0001-use-postgres.md` with
+  `id: adr-0001-use-postgres`, as Docusaurus writes it, is `ADR-0001`, in
+  `docs/architecture/` too, and `docs/adr/use-postgres.md` titled
+  `# ADR-0007: Use Postgres` stays `ADR-0007` with `id: use-postgres`.
+  Nor does one where the name takes no foreign number: `id: sprint-12` in
+  `sprint-12.md` is `SPRINT-12`, as it was. A slug that opens with a known
+  family's prefix and a number, `rfc-2119-notes.md`, is that number and has
+  no escape; a numbered record of a family not among them, `pep-0008.md`,
+  still warns, and `id: PEP-0008` keeps its number.
+- **A citation finds the id it spells first** (D4). Two ids that fold to
+  one key, `set-up-ci` and `setup-ci` or `2026-11-11-a-bc` and
+  `2026-11-11-ab-c`, were one entry of the index, the last, so an exact
+  citation of the first reached the second. Each is reached as it is
+  written now, and a citation spelled as neither, `[[Set-Up-CI]]`, is
+  `ambiguous-reference`, a warning and an error under `--strict`, naming
+  both. Each such pair is also `duplicate-id`, below.
+- **A file or region left out for its id is a finding** (D5): `duplicate-id`,
+  a warning and an error under `--strict`, where it was a notice alone and
+  `--strict` exited 0. The notice stays, as the count, and ends
+  `(--verbose names them)` only where no finding names them, the rule off;
+  `--verbose` lists such a file among the problems only then. The JSON
+  keeps each in `problems`.
+- **A status's successor is read links first, and split only at a
+  standalone `and`** (D7). `Superseded by 2026-12-01-cache-and-queue` was
+  cut at `-and-` and gave neither an edge nor a finding. A link in the tail
+  is one successor, its destination where that names a document and its
+  label where it does not, and a record's name there is a deliberate
+  reference: one that names nothing is `broken-reference`, an error, and
+  so is a lone hyphenated word, `Replaced by built-in` or
+  `Superseded by follow-up`, read as one. A name that resolves gives a
+  `supersedes` edge, so `live-supersession`, an error, or
+  `unreciprocated-supersession`, a warning, can fire where nothing was
+  read before. `_` is taken off only where it opens or closes a
+  word, so a path such as `docs/_drafts/x.md` keeps it.
+- **A rule's decision may name a heading**, `docs/rules/x.md#rule-slug`,
+  and the docs test holds the heading to be there. Every rule still names
+  its ADR.
+
+  Upgrading: these can fail a run that passed. `broken-reference`, by
+  default an error: a citation of a former whole-slug region; of an id a
+  whole-slug title gave (T4), that title itself among them where its family
+  exists, and a dated record's numbered title too; of the numbered id of a
+  file whose `id:` equals its whole-slug name (V2); and a record-name
+  successor that resolves to nothing, a lone hyphenated word such as
+  `Replaced by built-in` among them. `live-supersession` and
+  `unreciprocated-supersession` on a successor now read. And under
+  `--strict`: `duplicate-id` for each file or region left out and each pair
+  of ids that fold to one key, `ambiguous-reference` for a folded citation
+  of such a pair, and `slug-read-as-number`. Rename one of a pair or give it
+  an `id`, and write `id: <stem>` in a whole-slug file read as a number,
+  or, only where the file is that numbered record, `id:` with the number.
+
+### Added
+
+- **`slug-read-as-number`**, a warning and an error under `--strict`: a
+  file whose name is a whole slug took a number of none of the known
+  families, in any directory, from its name or its title,
+  `docs/rules/oauth2-login.md` as `OAUTH-2`. The number made `OAUTH` a
+  family, and the prose `OAuth1` a broken reference. The hint offers
+  `id: <stem>` where the name is a slug, which names the file by it and
+  starts no family, and `id:` with the number only where the file is that
+  numbered record: kept for a slug, the number silences the rule over the
+  prose citations it started.
+- **`duplicate-id`**, a warning and an error under `--strict`: a file or a
+  region left out of the graph for an id another already has, and each kept
+  id after the first that differs from another only in case or separators.
+  A row a configured register leaves out for its key stays
+  `duplicate-key`'s, one finding for one defect.
+
 ## 0.29.0
 
 A register row's phase is read from its status word alone.

@@ -27,6 +27,7 @@ import type {
   AnyRuleId,
   Diagnostic,
   Edge,
+  ParseProblem,
   RuleId,
   Severity,
   SourceRef,
@@ -203,8 +204,9 @@ export function formatReport(result: AnalysisResult, options: ReporterOptions = 
     lines.push('');
   }
 
-  if (options.verbose && result.problems.length > 0) {
-    for (const problem of result.problems) {
+  const problems = options.verbose ? listedProblems(result) : [];
+  if (problems.length > 0) {
+    for (const problem of problems) {
       lines.push(`${paint.warn(marks.warn)} ${paint.location(formatRef(problem.at))}  ${problem.message}`);
     }
     lines.push('');
@@ -381,11 +383,28 @@ function size(bytes: number): string {
   return Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${bytes} bytes`;
 }
 
+/**
+ * The parse problems a report a person reads lists under `--verbose`.
+ *
+ * A file or region left out for a duplicate id is a finding at its place,
+ * `duplicate-id`'s, and listing the problem as well told one defect twice.
+ * Where no finding names it, with the rule off or the finding silenced, the
+ * problem is what names it. Nothing else in a file left out is checked, so no
+ * other finding sits at its place. The JSON keeps every problem:
+ * `summary.duplicateIdFiles` promises each such file among them.
+ */
+function listedProblems(result: AnalysisResult): ParseProblem[] {
+  const named = new Set(result.diagnostics.map((diagnostic) => formatRef(diagnostic.at)));
+  return result.problems.filter((problem) => problem.leftOut !== true || !named.has(formatRef(problem.at)));
+}
+
 function leftOutNotices(result: AnalysisResult, verbose: boolean): string[] {
   const notices: string[] = [];
   const duplicates = result.summary.duplicateIdFiles ?? 0;
   if (duplicates > 0) {
-    notices.push(`${duplicates} ${plural(duplicates, 'file')} left out for a duplicate id${verbose ? '' : ' (--verbose names them)'}`);
+    // `--verbose` names only what no finding does, and the count says so only then.
+    const unnamed = !verbose && listedProblems(result).some((problem) => problem.leftOut === true);
+    notices.push(`${duplicates} ${plural(duplicates, 'file')} left out for a duplicate id${unnamed ? ' (--verbose names them)' : ''}`);
   }
   const skipped = result.skipped ?? [];
   if (skipped.length > 0) {
@@ -497,9 +516,10 @@ export function formatMarkdown(result: AnalysisResult, options: ReporterOptions 
   if (unread > 0) lines.push(`${unreadNotice(unread)}.`, '');
   for (const notice of leftOutNotices(result, options.verbose === true)) lines.push(`${notice}.`, '');
 
-  if (options.verbose && result.problems.length > 0) {
+  const problems = options.verbose ? listedProblems(result) : [];
+  if (problems.length > 0) {
     lines.push('<details><summary>Problems with the input</summary>', '');
-    for (const problem of result.problems) {
+    for (const problem of problems) {
       lines.push(`- \`${cell(formatRef(problem.at))}\` ${cell(problem.message)}`);
     }
     lines.push('', '</details>', '');

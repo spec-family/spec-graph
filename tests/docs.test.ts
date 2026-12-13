@@ -7,6 +7,8 @@ import { scanMarkdown } from '../src/markdown.js';
 import { DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_IDS } from '../src/rules.js';
 import { attributesOf, SELECTOR_KEYS } from '../src/select.js';
 import { DISPOSITIONS, EDGE_KINDS, OPENNESS_OF, type Disposition, type DocumentNode, type ItemNode } from '../src/types.js';
+import { githubSlug } from '../src/vendor/spec-core/markdown/index.js';
+import { isSlug, parseRecordName } from '../src/vendor/spec-core/records/index.js';
 
 /**
  * The documentation is held to the same standard as the graph.
@@ -187,6 +189,74 @@ describe.each(['README.md', 'docs/reference/rules.md'])('the rule table of %s', 
   });
 });
 
+/**
+ * Why a rule's decision is not where a reader can open it, or null. A
+ * decision may name a heading, `docs/rules/x.md#rule-slug`, and the heading
+ * has to be there: GitHub opens the file at the top otherwise, and the reader
+ * concludes the reasoning is lost.
+ */
+function decisionMissing(decision: string): string | null {
+  const hash = decision.indexOf('#');
+  const path = hash === -1 ? decision : decision.slice(0, hash);
+  if (!existsSync(path)) return `${path} does not exist`;
+  if (hash === -1) return null;
+  const anchor = decision.slice(hash + 1);
+  return scanMarkdown(readFileSync(path, 'utf8')).headings.some((heading) => githubSlug(heading.text) === anchor) ? null : `${path} has no heading #${anchor}`;
+}
+
+/**
+ * Whether a decision has a shape this corpus checks: a numbered ADR, a dated
+ * or named record, or a rule's heading in `docs/rules/`, each a name
+ * spec-core's `records` reads (docs/records/2026-12-13-a-slug-name-is-no-number.md).
+ */
+function isDecisionPath(decision: string): boolean {
+  const record = /^docs\/records\/([^/#]+)\.md$/.exec(decision);
+  const rule = /^docs\/rules\/([^/#]+)\.md#(.+)$/.exec(decision);
+  return (
+    /^docs\/adr\/\d{4}-[a-z-]+\.md$/.test(decision) ||
+    (record !== null && parseRecordName(record[1]!) !== null) ||
+    (rule !== null && isSlug(rule[1]!) && isSlug(rule[2]!))
+  );
+}
+
+describe('the decision of a rule', () => {
+  it('may name a heading of its file, which has to be there', () => {
+    expect(decisionMissing('docs/adr/0004-reference-resolution.md')).toBeNull();
+    expect(decisionMissing('docs/adr/0004-reference-resolution.md#decision')).toBeNull();
+    expect(decisionMissing('docs/adr/0004-reference-resolution.md#open-questions')).toBeNull();
+    expect(decisionMissing('docs/adr/0004-reference-resolution.md#no-such-heading')).toBe('docs/adr/0004-reference-resolution.md has no heading #no-such-heading');
+    // GitHub's anchor, in its case: `#Decision` opens nothing.
+    expect(decisionMissing('docs/adr/0004-reference-resolution.md#Decision')).not.toBeNull();
+    expect(decisionMissing('docs/rules/no-such-file.md#x-y')).toBe('docs/rules/no-such-file.md does not exist');
+  });
+
+  it('is an ADR, a record or a rule\'s heading, each by a name spec-core reads', () => {
+    for (const shape of [
+      'docs/adr/0004-reference-resolution.md',
+      'docs/records/2026-12-13-a-slug-name-is-no-number.md',
+      'docs/records/use-postgres.md',
+      'docs/rules/naming-rules.md#oauth2-login',
+    ]) {
+      expect(isDecisionPath(shape), shape).toBe(true);
+    }
+    for (const shape of [
+      'docs/adr/4-reference-resolution.md',
+      'docs/adr/0004-reference-resolution.md#decision',
+      'docs/records/2026-02-30-misdated.md',
+      'docs/records/Use_Postgres.md',
+      'docs/records/postgres.md',
+      'docs/records/use-postgres.md#why',
+      'docs/rules/naming-rules.md',
+      'docs/rules/naming-rules.md#Oauth2-Login',
+      'docs/rules/Naming.md#oauth2-login',
+      'docs/rules/a/naming-rules.md#oauth2-login',
+      'docs/decisions/use-postgres.md',
+    ]) {
+      expect(isDecisionPath(shape), shape).toBe(false);
+    }
+  });
+});
+
 describe('the ADR behind each rule', () => {
   it('is the one the rules reference links beside the rule', () => {
     // The reference's table gives each rule its decision, as `rules --explain`
@@ -202,15 +272,16 @@ describe('the ADR behind each rule', () => {
   it('names a document that exists', () => {
     // `rules --explain` prints these, and a pointer into nothing is worse than
     // no pointer: the reader goes looking and concludes the reasoning is lost.
-    const missing = RULE_IDS.filter((id) => !existsSync(RULE_DECISIONS[id]));
+    const missing = RULE_IDS.flatMap((id) => decisionMissing(RULE_DECISIONS[id]) ?? []);
     expect(missing).toEqual([]);
   });
 
   it('names a document this corpus checks', () => {
-    // Which is what keeps the pointer honest. Every path here is an ADR, and
-    // `npm run selfcheck` reads every ADR - so a renamed file breaks the link
-    // in the same run that breaks the reference.
-    for (const id of RULE_IDS) expect(RULE_DECISIONS[id], id).toMatch(/^docs[/]adr[/]\d{4}-[a-z-]+[.]md$/);
+    // Which is what keeps the pointer honest. Every path here is an ADR, a
+    // record or a rule's heading, and `npm run selfcheck` reads every one of
+    // them - so a renamed file breaks the link in the same run that breaks the
+    // reference.
+    for (const id of RULE_IDS) expect(isDecisionPath(RULE_DECISIONS[id]), RULE_DECISIONS[id]).toBe(true);
   });
 });
 

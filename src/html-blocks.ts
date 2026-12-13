@@ -313,6 +313,7 @@ function containerColumns(scan: MarkdownScan): (line: ScannedLine) => { item: bo
       let at = item.markerStart + item.marker.length;
       let spaces = 0;
       while (text.charAt(at + spaces) === ' ') spaces += 1;
+      // mutation-equivalent next-line EqualityOperator `spaces >= 1` -> `spaces > 1`: one space takes the fallback, which is also 1.
       const width = spaces >= 1 && spaces <= 4 ? spaces : 1;
       const column = item.indent + item.marker.length + width;
       at += width;

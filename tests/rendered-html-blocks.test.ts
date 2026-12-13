@@ -387,6 +387,11 @@ describe('where CommonMark draws a block\'s lines', () => {
     expect(rendered(`para\n${open}\n## x\n${close}\n\n## y\n`)).toEqual(['y']);
   });
 
+  it('of type 2 after a paragraph\'s line ends the paragraph, so a line of type 7 can open after it', () => {
+    // The comment itself is blank to the scan either way; what it ends is not.
+    expect(rendered('para\n<!-- c -->\n<x-note>\n## x\n')).toEqual([]);
+  });
+
   it('of type 1 after a paragraph\'s line holds what would open another kind', () => {
     expect(rendered('para\n<script>\n<!-- <a id="q"></a>\n</script>\n## y\n')).toEqual(['y']);
   });

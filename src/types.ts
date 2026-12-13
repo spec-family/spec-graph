@@ -694,6 +694,11 @@ export interface ParseProblem {
    * one.
    */
   readonly unread?: boolean | undefined;
+  /**
+   * A file or region left out of the graph for a duplicate id. A finding at
+   * its place reports it too, and a report a person reads names it once.
+   */
+  readonly leftOut?: boolean | undefined;
 }
 
 export interface AnalysisSummary {

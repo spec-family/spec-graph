@@ -186,9 +186,13 @@ It is always there, empty where nothing was skipped. The human and Markdown
 reports say both on every run:
 
 ```text
-! 302 files left out for a duplicate id (--verbose names them)
+! 302 files left out for a duplicate id
 ! 1 file over 20 MiB not read: docs/api/generated.md
 ```
+
+Each file left out is a `duplicate-id` finding as well, and those reports
+name it there alone. Where no finding names one, with the rule off, the count
+ends `(--verbose names them)`, and `--verbose` lists it among the problems.
 
 A link to a file over the limit is no finding: the line names the file, and
 no pattern would bring it into reach.

@@ -214,6 +214,7 @@ export function resolveCorpus(
       problems.push({
         message: `duplicate document id "${entry.document.id}", already declared by ${existing.path}, so this file is left out of the graph: nothing in it is checked`,
         at: entry.document.at,
+        leftOut: true,
       });
       duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file: entry.containerId === null });
       leftOut.push(entry);

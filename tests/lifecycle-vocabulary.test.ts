@@ -332,6 +332,24 @@ describe('the successor a status names', () => {
     // The words before a link are unwrapped as the rest are.
     expect(supersessionTargetsIn('_Superseded_ by [ADR-0009](0009-sharding.md)')).toEqual(['0009-sharding.md']);
     expect(supersessionTargetsIn('Superseded by `ADR-0009` and *ADR-0010*')).toEqual(['ADR-0009', 'ADR-0010']);
+    expect(supersessionTargetsIn('Superseded by x _a_b_ y, a_ b, _x')).toEqual(['x a_b y', 'a b', 'x']);
+  });
+
+  it('is read where a choice stands past the status\'s start, which is no template\'s', () => {
+    expect(supersessionTargetsIn('Superseded by ADR-0009; {a|b} was the choice')).toContain('ADR-0009');
+  });
+
+  // After the cases above, which kill a changed pattern before it reaches a
+  // mebibyte, the template's unanchored among them: Stryker stops a mutant's
+  // run at its first failure, and each would take most of an hour here.
+  it('reads a status of a mebibyte of _ at once, a supersession or not', () => {
+    // From each `_` of a run no space ends, the pattern once scanned the rest
+    // of the run: 80,000 took 20 seconds, and this would take most of an hour.
+    const run = '_'.repeat(1024 * 1024);
+    const started = performance.now();
+    expect(supersessionTargetsIn(`Superseded by x${run}x`)).toEqual([]);
+    expect(supersessionTargetsIn(`Accepted x${run}x`)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('is every one of several', () => {

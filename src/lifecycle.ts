@@ -489,7 +489,13 @@ function withoutEmphasis(text: string): string {
   return out + unwrapped(plain.slice(last));
 }
 
-/** Text with the `_` that open or close its words taken off: `_ADR-0009_` -> `ADR-0009`. */
+/**
+ * Text with the `_` that open or close its words taken off: `_ADR-0009_` -> `ADR-0009`.
+ *
+ * A closing run is tried from its first `_` alone. Tried from each, every
+ * `_` of a run that no space ends scanned the rest of it, and a status of
+ * 80,000 took 20 seconds, a supersession or not.
+ */
 function unwrapped(text: string): string {
-  return text.replace(/(^|\s)_+|_+(?=\s|$)/g, '$1');
+  return text.replace(/(^|\s)_+|(?<!_)_+(?=\s|$)/g, '$1');
 }

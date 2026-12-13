@@ -106,6 +106,10 @@ describe('a numbered name', () => {
       ['docs/adr/adr-0001-use-postgres.md', 'ADR-0001', 1],
       ['docs/records/0014-a.md', '0014-a', 14],
       ['0007-sharding.md', '0007-sharding', 7],
+      // A known family's number is its family's in any directory, the root too (F1).
+      ['adr-0003-root.md', 'ADR-0003', 3],
+      ['docs/adr-001-use-x.md', 'ADR-001', 1],
+      ['docs/architecture/adr-0002-x.md', 'ADR-0002', 2],
       ['docs/rfcs/rfc-2119-notes.md', 'RFC-2119', 2119],
     ];
     for (const [path, id, number] of cases) {
@@ -129,6 +133,11 @@ describe('a numbered name', () => {
     expect([docusaurus.identity.id, docusaurus.identity.number]).toEqual(['ADR-0001', 1]);
     const bare = await extracted('docs/adr/0007-sharding.md', '---\nid: 0007-sharding\n---\n\n# Sharding\n');
     expect([bare.identity.id, bare.identity.number]).toEqual(['ADR-0007', 7]);
+    // Docusaurus keeps them in docs/architecture/ too, and a known family's number is never foreign (F1).
+    const elsewhere = await extracted('docs/architecture/adr-0001-use-postgres.md', '---\nid: adr-0001-use-postgres\n---\n\n# Use Postgres\n');
+    expect([elsewhere.identity.id, elsewhere.identity.number, elsewhere.identity.slugNumber]).toEqual(['ADR-0001', 1, null]);
+    const titled = await extracted('docs/architecture/use-postgres.md', '---\nid: use-postgres\n---\n\n# ADR-0007: Use Postgres\n');
+    expect([titled.identity.id, titled.identity.number, titled.identity.slugNumber]).toEqual(['ADR-0007', 7, null]);
   });
 
   it('is named by itself where it declares itself its id and its number is no family its directory names (the escape)', async () => {
@@ -206,10 +215,27 @@ describe('a slug name', () => {
     expect([plain.identity.id, plain.identity.number, plain.identity.slugNumber]).toEqual(['OAUTH-2', 2, { name: 'auth-sessions', from: 'title' }]);
   });
 
-  it('declared as its own id is that id, a part\'s number or not', async () => {
-    // `sprint-12` declared was SPRINT-12: a declaration that only restates the name now names it by it.
-    const sprint = await extracted('docs/sprints/sprint-12.md', '---\nid: sprint-12\n---\n\n# Sprint 12\n');
-    expect([sprint.identity.id, sprint.identity.number]).toEqual(['sprint-12', null]);
+  it('declared as its own id keeps the number the declaration spells, where its name took no foreign one (F3)', async () => {
+    // The escape is only where the name, read without the declaration, takes
+    // a foreign number. `sprint-12` takes none, and its `id` is read as 0.29.0 read it.
+    for (const [path, id, number] of [
+      ['docs/sprints/sprint-12.md', 'SPRINT-12', 12],
+      ['docs/releases/v1-2.md', 'V1-2', 2],
+      ['docs/phases/phase2-3.md', 'PHASE2-3', 3],
+    ] as const) {
+      const stem = path.slice(path.lastIndexOf('/') + 1, -3);
+      const declared = await extracted(path, `---\nid: ${stem}\n---\n\n# Plan\n`);
+      expect([path, declared.identity.id, declared.identity.number, declared.identity.slugNumber]).toEqual([path, id, number, null]);
+    }
+    // Under a title that takes a foreign number, the same `id` takes it back, and names the file by it.
+    const titled = await extracted('docs/sprints/sprint-12.md', '---\nid: sprint-12\n---\n\n# OAuth2 sessions\n');
+    expect([titled.identity.id, titled.identity.number, titled.identity.slugNumber]).toEqual(['sprint-12', null, null]);
+    // A template's title is never read, so it takes nothing for the `id` to take back.
+    const template = await extracted('specs/001-x/checklists/sprint-12.md', '---\nid: sprint-12\n---\n\n# OAuth2 sessions\n');
+    expect([template.identity.id, template.identity.number]).toEqual(['SPRINT-12', 12]);
+    // A slug with no number in it is its own id either way.
+    const plain = await extracted('docs/notes/use-postgres.md', '---\nid: use-postgres\n---\n\n# Plan\n');
+    expect([plain.identity.id, plain.identity.number]).toEqual(['use-postgres', null]);
   });
 });
 
@@ -227,19 +253,19 @@ describe('a name that is no slug', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('slug-read-as-number', () => {
-  it('names a whole-slug file read as a number of a family its directory is not, from its name or its title', async () => {
+  it('names a whole-slug file read as a number of no known family, from its name or its title', async () => {
     const { diagnostics } = await analyse({ 'docs/notes/auth-sessions.md': '# OAuth2 sessions\n' });
     expect(diagnostics.map((d) => [d.at.file, d.severity, d.message, d.hint, d.nodes])).toEqual([
       [
         'docs/notes/auth-sessions.md',
         'warn',
-        'named "auth-sessions", it is read as OAUTH-2 from its title, a number of a family its directory does not name',
+        'named "auth-sessions", it is read as OAUTH-2 from its title, a number of no known family of documents',
         'if "auth-sessions" is a name, write "id: auth-sessions" in its front matter to name it by its file and start no family; only if the file is OAUTH-2 itself, write "id: OAUTH-2" to keep the number',
         ['OAUTH-2'],
       ],
     ]);
     expect(await findings({ 'docs/rules/oauth2-login.md': '# Login\n' }, 'slug-read-as-number')).toEqual([
-      'docs/rules/oauth2-login.md:1 named "oauth2-login", it is read as OAUTH-2 from its name, a number of a family its directory does not name',
+      'docs/rules/oauth2-login.md:1 named "oauth2-login", it is read as OAUTH-2 from its name, a number of no known family of documents',
     ]);
   });
 
@@ -256,6 +282,14 @@ describe('slug-read-as-number', () => {
       { 'docs/adr/use-postgres.md': '# ADR-0007: Use Postgres\n' },
       { 'docs/rfcs/rfc-2119-notes.md': '# Notes\n' },
       { 'docs/records/0014-a.md': '# A\n' },
+      // A known family's number in any directory, the root too, declared as itself or not (F1).
+      { 'adr-0003-root.md': '# Root\n' },
+      { 'docs/architecture/adr-0001-use-postgres.md': '---\nid: adr-0001-use-postgres\n---\n\n# Use Postgres\n' },
+      { 'docs/records/adr-0007.md': '# Sharding\n' },
+      { 'docs/notes/design-0004-cache.md': '# Cache\n' },
+      { 'docs/notes/use-postgres.md': '# ADR-0007: Use Postgres\n' },
+      // A family's number the file declares is meant.
+      { 'peps/pep-0008.md': '---\nid: PEP-0008\n---\n\n# Style\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: oauth2-login\n---\n\n# Login\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: OAUTH-2\n---\n\n# Login\n' },
       { 'docs/notes/auth-sessions.md': '---\nid: auth-sessions\n---\n\n# OAuth2 sessions\n' },
@@ -580,7 +614,12 @@ type Disagreement = { readonly table: string; readonly key: string; readonly asp
 const listed = (tables: readonly string[]): Disagreement[] =>
   RECORD_VECTOR.exception.filter((e) => e.tool === 'spec-graph' && tables.includes(e.table)).map(({ table, key, aspect }) => ({ table, key, aspect }));
 
-const unique = (found: readonly Disagreement[]): Disagreement[] => [...new Map(found.map((d) => [JSON.stringify(d), d])).values()];
+/**
+ * Each disagreement once, in one order, so that neither the order graph
+ * meets them in nor the order the vector lists them in is a contract.
+ */
+const sorted = (found: readonly Disagreement[]): Disagreement[] =>
+  [...new Map(found.map((d) => [JSON.stringify(d), d])).entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, d]) => d);
 
 /** A file as the vector describes it: its stem declared as its `id` where it should be, and its title where it has one. */
 function textOf(row: VectorStem, declared: boolean, titled: boolean): string {
@@ -613,7 +652,15 @@ describe("spec-core's conformance vector", () => {
             // column's.
             agrees = column === 'declared' || identity.number === null;
           }
-          if (!agrees) disagree.push({ table: 'stem', key: row.path, aspect: titled ? 'title' : 'file-name-id' });
+          // The untitled named run has no aspect in the vector: graph's own label, never excused.
+          if (!agrees) disagree.push({ table: 'stem', key: row.path, aspect: titled ? 'title' : column === 'declared' ? 'declared-id' : 'named-id' });
+          // `slug-read-as-number` reads core's `slugNumber`: with the row's
+          // title, the title's or the stem's, and without it the stem's alone.
+          // The stem declared takes it back wherever it is present.
+          const read = row.slugNumber;
+          const expected = column === 'declared' || read === undefined || (!titled && read.from !== 'stem') ? null : { from: read.from, id: `${read.prefix.toUpperCase()}-${read.digits}` };
+          const actual = identity.slugNumber === null ? null : { from: identity.slugNumber.from, id: identity.id };
+          if (JSON.stringify(actual) !== JSON.stringify(expected)) disagree.push({ table: 'stem', key: row.path, aspect: 'slug-number' });
         }
       }
     }
@@ -623,8 +670,8 @@ describe("spec-core's conformance vector", () => {
       const before = /^\s*([A-Za-z]{1,15}[\s._-]?\d{1,6})\b/.exec(row.text)?.[1] ?? null;
       if (headingId(row.text) !== (row.slug ? null : before)) disagree.push({ table: 'heading', key: row.text, aspect: 'title' });
     }
-    const excused = listed(['stem', 'heading']);
-    expect(unique(disagree)).toEqual(excused);
+    const excused = sorted(listed(['stem', 'heading']));
+    expect(sorted(disagree)).toEqual(excused);
     // The exception is met, not only listed.
     expect(excused.length).toBeGreaterThan(0);
   });
@@ -827,7 +874,7 @@ describe('a record name is a citation in each position graph reads, and in no ot
         else unexcused.push(`${seed} ${name}: ${inPositions.has(name) ? 'placed in a position and not found' : `found by ${found.get(name)} outside every position`}`);
       }
       expect(unexcused).toEqual([]);
-      expect(unique(disagree)).toEqual(listed(['class']));
+      expect(sorted(disagree)).toEqual(sorted(listed(['class'])));
     }
   });
 });

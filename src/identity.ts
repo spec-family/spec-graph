@@ -17,12 +17,11 @@
 import { basenamePosix, dirnamePosix } from './paths.js';
 import {
   familyFromPath,
-  isForeignNumber,
   isSlug,
-  NOT_A_FAMILY_OF_DOCUMENTS,
+  numberOfTitle,
   parseNumberedId,
   readStem,
-  recordNameOfFile,
+  slugReadAsNumber,
   type StemReading,
 } from './vendor/spec-core/records/index.js';
 
@@ -196,15 +195,17 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // own identity: the name names the file, and a region reading its number is
   // the collision ADR-0009 forbids, reached by a second route.
   const reading: StemReading | null = ownsFile ? readStem(stem) : null;
-  // An `id` that is the name of the file's own record names the file by it,
-  // and holds no number: a dated name, a slug, or a whole slug whose number is
-  // foreign to its directory, `id: oauth2-login` in `docs/records/` (the
-  // escape). One that repeats a name read as its directory's number, as
-  // Docusaurus writes `id: adr-0001-x` in `docs/adr/`, names nothing new, and
-  // the number stands.
-  // A region names no file, whatever it declares. A missing declaration is
-  // no record's name, so it names nothing either.
-  const named = ownsFile && input.declaresName === true && recordNameOfFile(input.path, declaredId)?.name === declaredId;
+  // The foreign number a whole-slug name takes, read without the declaration,
+  // from the stem or from a slug stem's title, and whether an `id` that is the
+  // stem takes it back (the escape): spec-core's one answer for this and for
+  // `slug-read-as-number`, so the two cannot drift apart. A known family's
+  // number is never foreign: Docusaurus's `id: adr-0001-x` in any directory
+  // names nothing new, and the number stands. Nowhere else does an `id` that
+  // repeats the name change the reading: `sprint-12.md` with `id: sprint-12`
+  // is SPRINT-12, as it was. A template's title is never read. A region names
+  // no file, and only an `id` can name one by its name.
+  const slug = ownsFile ? slugReadAsNumber(input.path, templateNamed ? null : input.heading, input.declaresName === true ? declaredId : null) : null;
+  const named = slug?.escaped === true;
 
   // Only a spelling that yields a number decides anything below, so only those
   // are kept. `digits` is the number as it was written there, `prefix` as its
@@ -249,12 +250,12 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // graph kept (ADR-0030, amended 2026-11-12). A dated name is the record's
   // whole name, and `# Node 22 is the floor` above it was NODE-22. A number,
   // read or taken back by the escape, is the name's.
-  const titled = reading !== null && !templateNamed && (reading.kind === 'slug' || reading.kind === 'other') ? titleNumber(input.heading) : null;
   // The escape again: a file that declares its slug its `id` is not renamed
-  // by a title whose number is another family's. A number of its directory's
-  // family is the document's, whatever it declares: `docs/adr/use-postgres.md`
-  // under `# ADR-0007: Use Postgres` stays ADR-0007 (ADR-0004).
-  if (titled !== null && !(named && isForeignNumber(titled.prefix, input.path))) {
+  // by the title whose foreign number it took back. A known family's number is
+  // the document's, whatever it declares: `docs/adr/use-postgres.md` under
+  // `# ADR-0007: Use Postgres` stays ADR-0007 (ADR-0004).
+  const titled = reading !== null && !templateNamed && !named && (reading.kind === 'slug' || reading.kind === 'other') ? numberOfTitle(input.heading) : null;
+  if (titled !== null) {
     const { prefix, digits, number } = titled;
     candidates.push({ prefix, digits, number, from: 'title' });
   }
@@ -320,15 +321,11 @@ export function identify(input: IdentityInput): DocumentIdentity {
     }
   }
 
-  // A number read from a whole-slug name, of a family its directory is not,
-  // is what made OAUTH a family and the prose "OAuth1" a broken reference. It
-  // is reported exactly where an `id:` that is the stem would take it back:
-  // `recordNameOfFile` answers both, so the rule and the escape cannot drift
-  // apart. A number the file declares is meant.
-  const slugNumber: SlugNumber | null =
-    numbered !== undefined && numbered.from !== 'declared' && recordNameOfFile(input.path, stem) !== null && isForeignNumber(numbered.prefix, input.path)
-      ? { name: stem, from: numbered.from }
-      : null;
+  // A foreign number read from a whole-slug name is what made OAUTH a family
+  // and the prose "OAuth1" a broken reference. It is reported where the
+  // escape would take it back and has not, and where the graph used it: a
+  // number the file declares is meant.
+  const slugNumber: SlugNumber | null = slug !== null && !slug.escaped && numbered?.from === slug.from ? { name: slug.name, from: slug.from } : null;
   const unrealDate = reading?.kind === 'dated' && !reading.real ? { name: stem, date: reading.date } : null;
 
   return { id, family, number, aliases: [...aliases], slugNumber, unrealDate };
@@ -487,18 +484,6 @@ export function headingId(heading: string | null): string | null {
   if (isSlug(heading.trim())) return null;
   const match = /^\s*([A-Za-z]{1,15}[\s._-]?\d{1,6})\b/.exec(heading);
   return match ? match[1]! : null;
-}
-
-/**
- * The number a title opens with, unless what it opens with numbers a part
- * rather than a document: `Phase 2`, `v1` (spec-core's
- * `NOT_A_FAMILY_OF_DOCUMENTS`). What `headingId` reads always parses.
- */
-function titleNumber(heading: string | null): (NumberRead & { readonly prefix: string }) | null {
-  const token = headingId(heading);
-  if (token === null) return null;
-  const parsed = parseNumberedId(token)!;
-  return NOT_A_FAMILY_OF_DOCUMENTS.has(parsed.prefix.toLowerCase()) ? null : parsed;
 }
 
 /** A declaration's number: a prefix and a number, or a bare number. */

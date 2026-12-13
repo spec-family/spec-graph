@@ -103,7 +103,7 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'reference-outside-corpus': 'a citation names a real document the include patterns did not reach',
   'ambiguous-reference': 'a citation matches more than one document',
   'duplicate-id': 'a specification is left out for an id another has, or two ids differ only in case or separators',
-  'slug-read-as-number': 'a file named by a whole slug is read as a number of a family its directory does not name',
+  'slug-read-as-number': 'a file named by a whole slug is read as a number of no known family of documents',
   'circular-delegation': 'obligations form a cycle, so none of them can ever land, or supersessions do',
   'orphaned-obligation': 'a retired or frozen document still holds open obligations',
   'live-supersession': 'a document has been superseded but still presents itself as current',
@@ -620,22 +620,23 @@ function duplicateIds(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit):
 }
 
 /**
- * A file named by a whole slug and read as a number of a family its
- * directory does not name (ADR-0004, amended 2026-12-13). The number started
- * that family, and prose spelling another of its numbers, "OAuth1", became a
+ * A file named by a whole slug and read as a number of no known family,
+ * in any directory (ADR-0004, amended 2026-12-13). The number started that
+ * family, and prose spelling another of its numbers, "OAuth1", became a
  * citation of a document nobody wrote. An `id:` that is the stem takes the
  * number back, and one that is the number keeps it on purpose.
  */
 function slugsReadAsNumbers(corpus: ResolvedCorpus, emit: Emit): void {
   for (const read of corpus.slugNumbers) {
     emit('slug-read-as-number', () => ({
-      message: `named "${read.name}", it is read as ${read.id} from its ${read.from === 'stem' ? 'name' : 'title'}, a number of a family its directory does not name`,
+      message: `named "${read.name}", it is read as ${read.id} from its ${read.from === 'stem' ? 'name' : 'title'}, a number of no known family of documents`,
       at: read.at,
       nodes: [read.id],
       related: [],
-      // `pep-0008.md` is PEP-0008, and `oauth2-login.md` is no OAUTH-2:
-      // only the file can say which it is, and the number kept for a slug
-      // silences this rule over the prose citations it started.
+      // A known family's number is never foreign, but `pep-0008.md` is
+      // PEP-0008 still, and `oauth2-login.md` no OAUTH-2: only the file can
+      // say which it is, and the number kept for a slug silences this rule
+      // over the prose citations it started.
       hint: `if "${read.name}" is a name, write "id: ${read.name}" in its front matter to name it by its file and start no family; only if the file is ${read.id} itself, write "id: ${read.id}" to keep the number`,
     }));
   }

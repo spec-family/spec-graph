@@ -27,9 +27,9 @@ import {
   withinOneEdit,
   type DocumentIdentity,
   ID_KEYS,
-  NOT_A_FAMILY_OF_DOCUMENTS,
 } from './identity.js';
 import { isStatusHeading, isTemplateFile, opensRetired, phaseFromPath, phaseOf, rowPhaseOf, STATUS_KEYS, supersessionTargetsIn } from './lifecycle.js';
+import { NOT_A_FAMILY_OF_DOCUMENTS, parseRecordName } from './vendor/spec-core/records/index.js';
 import {
   anchorsOf,
   renderedAnchorsOf,
@@ -664,7 +664,7 @@ const OBLIGATION_SECTIONS: ReadonlySet<string> = new Set([
  * `p99` - is not here because no prefix that short is ever read as a family.
  * The words that number a part rather than a document come first: `Phase 2`
  * is prose wherever a document declares itself PHASE-1, and a title or a file
- * name opening with one names no family (`identity.ts`).
+ * name opening with one names no family (spec-core's `records`).
  */
 const NOT_A_FAMILY: ReadonlySet<string> = new Set([
   ...NOT_A_FAMILY_OF_DOCUMENTS,
@@ -854,11 +854,15 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
 
   const h1 = scanned.headings.find((h) => h.level === 1) ?? null;
   const frontMatterId = firstValue(byKey, ID_KEYS) ?? null;
+  // Only an `id` can name a file by its own name, the front matter's or a
+  // directive's: `slug:` is a URL segment, and `adr:` a number.
+  const frontMatterName = firstValue(byKey, ['id']);
 
   const identityOf = (declaredId: string | null, directive: Directive | null): DocumentIdentity =>
     identify({
       path: input.path,
       declaredId,
+      declaresName: declaredId === frontMatterName || (directive !== null && declaredId === attr(directive, 'id')?.value),
       // An id a directive declares says outright what the graph calls the
       // document, and stays the repository's.
       directoryScoped: input.directoryIds === true && (directive === null || attr(directive, 'id') === null),
@@ -896,6 +900,15 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
   // computed from exactly these inputs. Settling it again would give the same
   // answer, which is why no test can tell this reuse from a second call.
   const identity = nodeDirective === null ? provisional : identityOf(declaredId, nodeDirective);
+  if (identity.unrealDate !== null) {
+    // Still its own id, and still no number: a name with a date's shape is a
+    // dated record's, misdated, and reading it as a number again would put it
+    // back beside every record of its year.
+    problems.push({
+      message: `"${identity.unrealDate.name}" opens with ${identity.unrealDate.date}, which is no date`,
+      at: at(0, Math.min(scanned.text.length, index.lineEnd(1))),
+    });
+  }
 
   // A register's sections are specifications too. The file is always the first
   // region, so a one-decision file behaves exactly as it did before. The regions
@@ -2077,7 +2090,10 @@ function extractReferences(context: ReferenceContext): ReferenceCandidate[] {
         declaredAt: status.at,
         raw: status.raw,
         inverted: true,
-        opportunistic: true,
+        // A record's name is a citation wherever it stands in the tail, and one
+        // that names nothing is a broken reference. Anything else is read as
+        // prose is: a word after "replaced by" is often no document at all.
+        opportunistic: parseRecordName(cleaned) === null,
       });
     }
   }

@@ -22,7 +22,7 @@
  */
 
 import { attr, type Directive } from './directives.js';
-import { HAS_LETTER_OR_DIGIT, isExternal, parsePrefixedRef } from './identity.js';
+import { HAS_LETTER_OR_DIGIT, headingId, isExternal, parsePrefixedRef } from './identity.js';
 import { isStatusHeading } from './lifecycle.js';
 import {
   isMarkdownLine,
@@ -171,9 +171,6 @@ const MARKDOWN_LINK = /!?\[([^\]]*)\]\(([^)]*)\)/g;
  */
 const EMPTY_CELL = /^(?:-+|—|–|n\/?a|none|nil|tbd|\.|_+)$/i;
 
-/** `## ADR-0007: Sharding` - an identifier at the very start of a heading. */
-const HEADING_ID = /^\s*([A-Za-z]{1,15}[\s._-]?\d{1,6})\b/;
-
 /** `**Status:** Accepted`, `Status: Accepted`, `*Status* : Accepted`. */
 const INLINE_STATUS = /^[ \t>]*[*_]{0,2}\s*status\s*[*_]{0,2}\s*:\s*(.+?)\s*$/im;
 
@@ -210,8 +207,12 @@ export function findSpecificationRegions(
 
   for (let i = 0; i < scanned.headings.length; i += 1) {
     const heading = scanned.headings[i] as Heading;
-    const declaredId = HEADING_ID.exec(heading.text)?.[1];
-    if (declaredId === undefined) continue;
+    // `## ADR-0007: Sharding`: an identifier at the very start of a heading,
+    // read as a file's title is. A heading that is a whole slug names a rule
+    // or a record and holds no number: `## oauth2-login` was OAUTH-2, and a
+    // second one beside it was left out of the graph.
+    const declaredId = headingId(heading.text);
+    if (declaredId === null) continue;
     // The file's own title heading names the file, not a region inside it.
     if (fold(declaredId) === folded) continue;
     // Padding is not part of an identity anywhere else - `ADR-40`, `ADR-040`
@@ -220,7 +221,7 @@ export function findSpecificationRegions(
     // Comparing the text alone made `# ADR-040` inside `0040-enforce.md` a
     // region within the file it names: one decision, two nodes, and a citation
     // arriving at whichever spelling it happened to use.
-    // `HEADING_ID` captures only what `PREFIXED_ID` parses, so `ref` is never
+    // `headingId` reads only what `parsePrefixedRef` parses, so `ref` is never
     // null here; the check is for the type.
     const ref = parsePrefixedRef(declaredId);
     if (ref !== null && fileRef !== null && ref.family === fileRef.family && ref.number === fileRef.number) continue;

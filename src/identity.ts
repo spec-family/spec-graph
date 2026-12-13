@@ -15,34 +15,21 @@
  */
 
 import { basenamePosix, dirnamePosix } from './paths.js';
+import {
+  familyFromPath,
+  isForeignNumber,
+  isSlug,
+  NOT_A_FAMILY_OF_DOCUMENTS,
+  parseNumberedId,
+  readStem,
+  recordNameOfFile,
+  type StemReading,
+} from './vendor/spec-core/records/index.js';
 
-/**
- * Directory names that name a specification family, mapped to a canonical prefix.
- *
- * A map, because a directory is named by whoever made it and an object answers
- * to more names than it was given: `docs/constructor/` was a family, of no
- * prefix, and the run that read a document in it ended there.
- */
-const FAMILY_DIRECTORIES: ReadonlyMap<string, string> = new Map([
-  ['adr', 'ADR'],
-  ['adrs', 'ADR'],
-  ['architecture-decisions', 'ADR'],
-  ['decision-records', 'ADR'],
-  ['decisions', 'ADR'],
-  ['rfc', 'RFC'],
-  ['rfcs', 'RFC'],
-  ['kep', 'KEP'],
-  ['keps', 'KEP'],
-  ['enhancements', 'KEP'],
-  ['proposal', 'PROPOSAL'],
-  ['proposals', 'PROPOSAL'],
-  ['design', 'DESIGN'],
-  ['designs', 'DESIGN'],
-  ['prd', 'PRD'],
-  ['prds', 'PRD'],
-  ['spec', 'SPEC'],
-  ['specs', 'SPEC'],
-]);
+// The family directories, the words that number a part and the reading of a
+// file's name are spec-core's, one reading for every tool of the family
+// (docs/records/2026-12-13-a-slug-name-is-no-number.md).
+export { familyFromPath, isFamilyDirectory } from './vendor/spec-core/records/index.js';
 
 /**
  * File names a template gives every document of its kind, without the
@@ -76,27 +63,14 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set([
  */
 const TEMPLATE_DIRECTORIES: ReadonlySet<string> = new Set(['checklists', 'contracts']);
 
-/**
- * Words that number the parts of a plan, a book or a release, never documents
- * of a family, in lower case.
- *
- * `# Phase 1: Foundations` opens a roadmap's first part. Read as PHASE-1, it
- * made PHASE a family, and every "lands in Phase 2" anywhere in the corpus a
- * citation of a document nobody would write: 33 of the 34 errors Spec Kit's
- * own layout gave with no configuration, from one `# Phase 0 Research`. `v`
- * is `docs/releases/v1.2.0.md`, which was V-1, and so were 301 other release
- * notes of one repository, all but one of them left out of the graph. A title
- * or a file name opening with one of these names no family, and prose citing
- * one is prose (ADR-0004).
- */
-export const NOT_A_FAMILY_OF_DOCUMENTS: ReadonlySet<string> = new Set(['phase', 'stage', 'sprint', 'week', 'part', 'chapter', 'v']);
-
 /** Front-matter keys that may carry an explicit identifier, in preference order. */
 export const ID_KEYS: readonly string[] = ['id', 'adr', 'adr-id', 'rfc', 'rfc-id', 'kep-number', 'number', 'slug'];
 
-/** `ADR-0007`, `KEP 1234`, `rfc2119`: a family prefix followed by a number. */
-const PREFIXED_ID = /^([A-Za-z][A-Za-z0-9_]{0,15}?)[\s._-]*(\d{1,6})$/;
-/** A bare number, optionally hash-prefixed: `7`, `#0007`. */
+/**
+ * A bare number, optionally hash-prefixed: `7`, `#0007`. spec-core reads a
+ * stem's bare number and exports no reader of one, so a declaration's and a
+ * citation's are read here.
+ */
 const BARE_NUMBER = /^#?(\d{1,6})$/;
 
 export interface DocumentIdentity {
@@ -108,6 +82,38 @@ export interface DocumentIdentity {
   readonly number: number | null;
   /** Every lower-cased spelling that should resolve to this document. */
   readonly aliases: readonly string[];
+  /**
+   * The number a file whose name is a whole slug was read as, from its name
+   * or its title, where the number's family is not its directory's:
+   * `docs/rules/oauth2-login.md` as OAUTH-2. What `slug-read-as-number`
+   * reports, and what an `id:` that is the stem takes back; `null` everywhere
+   * else.
+   */
+  readonly slugNumber: SlugNumber | null;
+  /**
+   * A file's name that opens with a date the calendar has no such day of,
+   * `2026-02-30-x`, or `null`. Such a name is still no number, and still
+   * its own id.
+   */
+  readonly unrealDate: { readonly name: string; readonly date: string } | null;
+}
+
+/** A whole-slug name read as a number, and where the number came from. */
+export interface SlugNumber {
+  /** The stem, which `id:` declares to name the file by it. */
+  readonly name: string;
+  readonly from: 'stem' | 'title';
+}
+
+/**
+ * A number as spec-core reads one: the prefix as written, or none for a bare
+ * number, which is its directory's family's, and the digits.
+ */
+type NumberRead = { readonly prefix: string | null; readonly digits: string; readonly number: number };
+
+/** A number one piece of evidence gives a document. */
+interface Candidate extends NumberRead {
+  readonly from: 'declared' | SlugNumber['from'];
 }
 
 export interface IdentityInput {
@@ -136,6 +142,13 @@ export interface IdentityInput {
    * an alias, so a citation of it resolves where one document declares it.
    */
   readonly directoryScoped?: boolean | undefined;
+  /**
+   * Whether `declaredId` was written as an `id`, the front matter's key of
+   * that name or a directive's attribute. Only an `id` can name a file by its
+   * own name: `slug:` holds a URL segment, and a family's key a number.
+   * Read only with a `declaredId`. Default false.
+   */
+  readonly declaresName?: boolean | undefined;
 }
 
 /** An id has to be a name. Punctuation alone is what a bad parse leaves behind. */
@@ -178,32 +191,38 @@ export function identify(input: IdentityInput): DocumentIdentity {
     if (key.length > 0) aliases.add(key);
   };
 
+  // How the file's own name reads, by spec-core's one reading of a stem: the
+  // shape of a date, a number, a slug or anything else. Only for the file's
+  // own identity: the name names the file, and a region reading its number is
+  // the collision ADR-0009 forbids, reached by a second route.
+  const reading: StemReading | null = ownsFile ? readStem(stem) : null;
+  // An `id` that is the name of the file's own record names the file by it,
+  // and holds no number: a dated name, a slug, or a whole slug whose number is
+  // foreign to its directory, `id: oauth2-login` in `docs/records/` (the
+  // escape). One that repeats a name read as its directory's number, as
+  // Docusaurus writes `id: adr-0001-x` in `docs/adr/`, names nothing new, and
+  // the number stands.
+  // A region names no file, whatever it declares. A missing declaration is
+  // no record's name, so it names nothing either.
+  const named = ownsFile && input.declaresName === true && recordNameOfFile(input.path, declaredId)?.name === declaredId;
+
   // Only a spelling that yields a number decides anything below, so only those
-  // are kept. `digits` is the number as it was written there.
-  const candidates: { family: string | null; number: number; digits: string }[] = [];
+  // are kept. `digits` is the number as it was written there, `prefix` as its
+  // family was, and `from` says which evidence gave it.
+  const candidates: Candidate[] = [];
 
-  const consider = (raw: string | null, allowBare: boolean): void => {
-    if (!raw) return;
-    const cleaned = raw.trim();
-    const prefixed = PREFIXED_ID.exec(cleaned);
-    if (prefixed) {
-      const digits = prefixed[2] as string;
-      candidates.push({ family: (prefixed[1] as string).toUpperCase(), number: Number.parseInt(digits, 10), digits });
-      return;
+  if (!named) {
+    const declared = declaredId === null ? null : declaredNumber(declaredId.trim());
+    if (declared !== null) candidates.push({ ...declared, from: 'declared' });
+    // `0007-sharding-the-write-path.md` and `kep-1234-foo.md` both start with
+    // the identifier, and spec-core reads the leading token. A name with a
+    // date's shape is never a number: `2026-11-11-x.md` was ADR-2026, and
+    // every dated record of a year the same document.
+    if (reading?.kind === 'numbered') {
+      const { prefix, digits, number } = reading;
+      candidates.push({ prefix, digits, number, from: 'stem' });
     }
-    const bare = BARE_NUMBER.exec(cleaned);
-    if (bare && allowBare) {
-      const digits = bare[1] as string;
-      candidates.push({ family: directoryFamily, number: Number.parseInt(digits, 10), digits });
-    }
-  };
-
-  consider(declaredId, true);
-  // `0007-sharding-the-write-path.md` and `kep-1234-foo.md` both start with the
-  // identifier; take the leading token rather than the whole stem. Only for the
-  // file's own identity: the name names the file, and a region reading its
-  // number is the collision ADR-0009 forbids, reached by a second route.
-  if (ownsFile) consider(unlessAPart(leadingToken(stem)), true);
+  }
 
   // A title is prose *about* a document, so it names one only where nothing has
   // named it yet, and where it does not it registers no alias either - an alias
@@ -222,18 +241,27 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // Considered last, it names the document only where nothing before it gave
   // a number: only the first candidate is read. A title that does name it
   // supplies the number, and the spellings of that number registered below
-  // include the title's own. `false` decides nothing, since an identifier a
-  // heading opens with always starts with letters; it says a bare number in a
-  // title would name nothing.
+  // include the title's own.
   //
   // A template's file is named by its path whatever its title opens with: the
   // template writes the title too, and Spec Kit's `# Phase 0 Research` in every
   // feature's `research.md` was PHASE-0, the first of them the only one the
-  // graph kept (ADR-0030, amended 2026-11-12).
-  consider(ownsFile && !templateNamed ? unlessAPart(headingId(input.heading)) : null, false);
+  // graph kept (ADR-0030, amended 2026-11-12). A dated name is the record's
+  // whole name, and `# Node 22 is the floor` above it was NODE-22. A number,
+  // read or taken back by the escape, is the name's.
+  const titled = reading !== null && !templateNamed && (reading.kind === 'slug' || reading.kind === 'other') ? titleNumber(input.heading) : null;
+  // The escape again: a file that declares its slug its `id` is not renamed
+  // by a title whose number is another family's. A number of its directory's
+  // family is the document's, whatever it declares: `docs/adr/use-postgres.md`
+  // under `# ADR-0007: Use Postgres` stays ADR-0007 (ADR-0004).
+  if (titled !== null && !(named && isForeignNumber(titled.prefix, input.path))) {
+    const { prefix, digits, number } = titled;
+    candidates.push({ prefix, digits, number, from: 'title' });
+  }
 
   const numbered = candidates[0];
-  const family = numbered?.family ?? directoryFamily;
+  // A bare number is its directory's family's.
+  const family = numbered?.prefix?.toUpperCase() ?? directoryFamily;
   const number = numbered?.number ?? null;
 
   let id: string;
@@ -292,7 +320,18 @@ export function identify(input: IdentityInput): DocumentIdentity {
     }
   }
 
-  return { id, family, number, aliases: [...aliases] };
+  // A number read from a whole-slug name, of a family its directory is not,
+  // is what made OAUTH a family and the prose "OAuth1" a broken reference. It
+  // is reported exactly where an `id:` that is the stem would take it back:
+  // `recordNameOfFile` answers both, so the rule and the escape cannot drift
+  // apart. A number the file declares is meant.
+  const slugNumber: SlugNumber | null =
+    numbered !== undefined && numbered.from !== 'declared' && recordNameOfFile(input.path, stem) !== null && isForeignNumber(numbered.prefix, input.path)
+      ? { name: stem, from: numbered.from }
+      : null;
+  const unrealDate = reading?.kind === 'dated' && !reading.real ? { name: stem, date: reading.date } : null;
+
+  return { id, family, number, aliases: [...aliases], slugNumber, unrealDate };
 }
 
 /**
@@ -321,9 +360,8 @@ export function splitAnchor(target: string): { target: string; anchor: string | 
 
 /** Parses `ADR-0007` into its family and number, or returns `null`. */
 export function parsePrefixedRef(value: string): { family: string; number: number } | null {
-  const match = PREFIXED_ID.exec(value.trim().replace(/^[#([]+/, ''));
-  if (!match) return null;
-  return { family: (match[1] as string).toUpperCase(), number: Number.parseInt(match[2] as string, 10) };
+  const parsed = parseNumberedId(value.trim().replace(/^[#([]+/, ''));
+  return parsed === null ? null : { family: parsed.prefix.toUpperCase(), number: parsed.number };
 }
 
 /**
@@ -401,22 +439,6 @@ export function isExternal(target: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[\\/]/i.test(target);
 }
 
-/** Whether a directory's name names a family of documents, in any case: `adrs`, `Decisions`. */
-export function isFamilyDirectory(name: string): boolean {
-  return FAMILY_DIRECTORIES.has(name.toLowerCase());
-}
-
-/** The family prefix implied by a document's directory, if any. */
-export function familyFromPath(posixPath: string): string | null {
-  const segments = posixPath.toLowerCase().split('/');
-  // Nearest enclosing directory wins: `docs/rfcs/adr/0007.md` is an ADR.
-  for (let i = segments.length - 2; i >= 0; i -= 1) {
-    const found = FAMILY_DIRECTORIES.get(segments[i] as string);
-    if (found) return found;
-  }
-  return null;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Internals                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -454,34 +476,38 @@ function stripExtension(posixPath: string): string {
 }
 
 /**
- * `kep-1234-foo` -> `kep-1234`; `0007-sharding` -> `0007`; `sharding` -> `sharding`.
- *
- * The `$` alternatives decide nothing: a stem that is the identifier alone is
- * handed back whole by the last line, and parses the same. They say that an
- * identifier may end the name as well as open it.
+ * `# ADR-0007: Sharding the write path` -> `ADR-0007`. A heading whose whole
+ * text is a slug is a name, never a number: `## oauth2-login` is no OAUTH-2,
+ * and `# adr-0007` over `sharding.md` no ADR-0007. The regions of a file are
+ * read by this too (`sections.ts`), so the two readings are one.
  */
-function leadingToken(stem: string): string {
-  const prefixed = /^([A-Za-z]{1,15}[\s._-]?\d{1,6})(?:[\s._-]|$)/.exec(stem);
-  if (prefixed) return prefixed[1] as string;
-  const bare = /^(\d{1,6})(?:[\s._-]|$)/.exec(stem);
-  if (bare) return bare[1] as string;
-  return stem;
-}
-
-/** An identifier, unless what it opens with numbers a part rather than a document: `Phase 2`, `v1`. */
-function unlessAPart(token: string | null): string | null {
-  if (token === null) return null;
-  const family = PREFIXED_ID.exec(token.trim())?.[1];
-  return family !== undefined && NOT_A_FAMILY_OF_DOCUMENTS.has(family.toLowerCase()) ? null : token;
-}
-
-/** `# ADR-0007: Sharding the write path` -> `ADR-0007`. */
-function headingId(heading: string | null): string | null {
-  // Only saves the call: `exec` would read null as the word "null", and
-  // neither that nor an empty heading holds a number.
+export function headingId(heading: string | null): string | null {
+  // `exec` would read null as the word "null"; an empty heading holds nothing.
   if (!heading) return null;
+  if (isSlug(heading.trim())) return null;
   const match = /^\s*([A-Za-z]{1,15}[\s._-]?\d{1,6})\b/.exec(heading);
-  return match ? (match[1] as string) : null;
+  return match ? match[1]! : null;
+}
+
+/**
+ * The number a title opens with, unless what it opens with numbers a part
+ * rather than a document: `Phase 2`, `v1` (spec-core's
+ * `NOT_A_FAMILY_OF_DOCUMENTS`). What `headingId` reads always parses.
+ */
+function titleNumber(heading: string | null): (NumberRead & { readonly prefix: string }) | null {
+  const token = headingId(heading);
+  const parsed = token === null ? null : parseNumberedId(token);
+  return parsed !== null && !NOT_A_FAMILY_OF_DOCUMENTS.has(parsed.prefix.toLowerCase()) ? parsed : null;
+}
+
+/** A declaration's number: a prefix and a number, or a bare number. */
+function declaredNumber(declared: string): NumberRead | null {
+  const prefixed = parseNumberedId(declared);
+  if (prefixed !== null) return prefixed;
+  const bare = BARE_NUMBER.exec(declared);
+  if (bare === null) return null;
+  const digits = bare[1]!;
+  return { prefix: null, digits, number: Number.parseInt(digits, 10) };
 }
 
 /**

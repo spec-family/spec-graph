@@ -57,7 +57,8 @@ async function human(corpus: string, verbose = false): Promise<string[]> {
   const { formatReport } = await import('../src/report.js');
   return formatReport(await check(corpus), { verbose, ascii: true })
     .split('\n')
-    .filter((line) => / left out | not read: /.test(line));
+    // The notices, which open a line; a finding's message is indented under it.
+    .filter((line) => /^\S.*( left out | not read: )/.test(line));
 }
 
 describe('files left out for a duplicate id', () => {

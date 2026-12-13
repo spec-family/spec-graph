@@ -273,7 +273,8 @@ describe('corpus integrity', () => {
       'unknown-commit b/notes.md',
       'unrecorded-figure b/notes.md',
     ]);
-    expect(rules({ 'a/notes.md': '# A\n', 'b/notes.md': later })).toEqual([]);
+    // Left out, it is told that, and nothing else.
+    expect(rules({ 'a/notes.md': '# A\n', 'b/notes.md': later })).toEqual(['duplicate-id b/notes.md']);
   });
 
   it('holds none of the later file to the commands it names', async () => {
@@ -285,7 +286,7 @@ describe('corpus integrity', () => {
         manifestFor: () => ({ file: 'package.json', names: new Set(['test']) }),
       }).diagnostics.map((d) => `${d.rule} ${d.at.file}`);
     expect(rules({ 'b/notes.md': later })).toEqual(['missing-command b/notes.md']);
-    expect(rules({ 'a/notes.md': '# A\n', 'b/notes.md': later })).toEqual([]);
+    expect(rules({ 'a/notes.md': '# A\n', 'b/notes.md': later })).toEqual(['duplicate-id b/notes.md']);
   });
 
   it('reaches no later file by its path, and holds the kept file to its own headings', () => {

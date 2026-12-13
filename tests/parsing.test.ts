@@ -211,7 +211,7 @@ describe('lifecycle vocabulary', () => {
   it('pulls supersession targets out of a status line', () => {
     expect(supersessionTargetsIn('Superseded by ADR-0009')).toEqual(['ADR-0009']);
     expect(supersessionTargetsIn('superseded by ADR-1 and ADR-2')).toEqual(['ADR-1', 'ADR-2']);
-    expect(supersessionTargetsIn('Replaced by [ADR-3](0003.md)')).toEqual(['ADR-3']);
+    expect(supersessionTargetsIn('Replaced by [ADR-3](0003.md)')).toEqual(['0003.md']);
     expect(supersessionTargetsIn('accepted')).toEqual([]);
   });
 });

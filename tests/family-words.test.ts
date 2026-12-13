@@ -155,6 +155,12 @@ describe('a citation in prose that resolves to nothing', () => {
         '"Iteration 2" does not resolve to any document',
         'fix the identifier, or add the document it names - or, if it is not a citation, --ignore-family ITERATION passes over the family docs/plans/iteration-1.md started',
       ],
+      // The file whose name started the family is told how to start none.
+      [
+        'slug-read-as-number',
+        'named "iteration-1", it is read as ITERATION-1 from its name, a number of a family its directory does not name',
+        'write "id: iteration-1" in its front matter to name it by its file and start no family, or "id: ITERATION-1" to keep the number',
+      ],
     ]);
   });
 

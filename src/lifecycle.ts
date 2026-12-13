@@ -13,6 +13,7 @@
  * rule change.
  */
 
+import { isDocumentTarget, isExternal } from './identity.js';
 import type { Phase, Receptivity } from './types.js';
 
 /**
@@ -418,6 +419,13 @@ export function phaseFromPath(posixPath: string): Phase {
  * recorded, and it is written in the status field rather than as a link. Reading
  * it here means the relation reaches the graph even in repositories that never
  * adopted an explicit field for it.
+ *
+ * A link in the tail is one target, read before the rest is split: its
+ * destination where that names a document, and its label where it does not.
+ * The rest is split on a list's punctuation and on a standalone `and`, so
+ * `2026-12-01-cache-and-queue` stays one name; split at `-and-`, it named
+ * nothing, and the supersession was neither an edge nor a finding
+ * (docs/records/2026-12-13-a-slug-name-is-no-number.md).
  */
 export function supersessionTargetsIn(raw: string): string[] {
   const out: string[] = [];
@@ -426,18 +434,58 @@ export function supersessionTargetsIn(raw: string): string[] {
   // The tail runs to the end of the line, not of the string: a status that
   // wraps onto a second line still names its successor on the first.
   const pattern = /(?:super[sc]eded|replaced|obsoleted)\s*(?:by|with|through)?\s*[:\-–—]?\s*(.+)/i;
-  const match = pattern.exec(withoutStruck(raw).replace(/[`*_]/g, ''));
+  const match = pattern.exec(withoutEmphasis(withoutStruck(raw)));
   if (!match) return out;
-  const tail = match[1] as string;
-  // A list punctuated full-width, `ADR-0003，ADR-0004`, is split as one
-  // punctuated in ASCII. Left whole it named no document, and each successor
-  // was reported as one the status never acknowledged.
-  for (const token of tail.split(/[,;、，；]|\band\b/)) {
-    const cleaned = token
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[()<>"'（）]/g, ' ')
-      .trim();
-    if (cleaned.length > 0 && cleaned.length < 200) out.push(cleaned);
+  const tail = match[1]!;
+  let last = 0;
+  for (const link of tail.matchAll(LINK)) {
+    out.push(...targetsIn(tail.slice(last, link.index)));
+    // A title after the destination is the link's, not the target's.
+    const destination = link[2]!.trim().split(/\s/)[0]!;
+    out.push(...cleaned(destination.length > 0 && isDocumentTarget(destination) && !isExternal(destination) ? destination : unwrapped(link[1]!)));
+    last = link.index + link[0].length;
   }
+  out.push(...targetsIn(tail.slice(last)));
   return out;
+}
+
+/** A Markdown link: its label, then its destination and any title after it. */
+const LINK = /\[([^\]]*)\]\(([^)]*)\)/g;
+
+/**
+ * Each target a run of a tail names. A list punctuated full-width,
+ * `ADR-0003，ADR-0004`, is split as one punctuated in ASCII. Left whole it
+ * named no document, and each successor was reported as one the status never
+ * acknowledged.
+ */
+function targetsIn(text: string): string[] {
+  return text.split(/[,;、，；]|\sand\s/).flatMap((token) => cleaned(unwrapped(token.replace(/[()<>"'（）]/g, ' ').trim())));
+}
+
+/** A target with the space around it taken off, or none where nothing or a sentence is left. */
+function cleaned(token: string): string[] {
+  const target = token.trim();
+  return target.length > 0 && target.length < 200 ? [target] : [];
+}
+
+/**
+ * A status without the emphasis that wraps its words: `` ` `` and `*`
+ * anywhere, and `_` only where it opens or closes a word. A name or a path
+ * that holds a `_` keeps it, and a link is left whole, its destination
+ * with it.
+ */
+function withoutEmphasis(text: string): string {
+  const plain = text.replace(/[`*]/g, '');
+  let out = '';
+  let last = 0;
+  for (const link of plain.matchAll(LINK)) {
+    out += unwrapped(plain.slice(last, link.index)) + link[0];
+    last = link.index + link[0].length;
+  }
+  return out + unwrapped(plain.slice(last));
+}
+
+/** Text with the `_` that open or close its words taken off: `_ADR-0009_` -> `ADR-0009`. */
+function unwrapped(text: string): string {
+  return text.replace(/(^|\s)_+|_+(?=\s|$)/g, '$1');
 }

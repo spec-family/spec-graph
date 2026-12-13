@@ -66,6 +66,8 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'broken-reference': 'error',
   'reference-outside-corpus': 'warn',
   'ambiguous-reference': 'warn',
+  'duplicate-id': 'warn',
+  'slug-read-as-number': 'warn',
   'circular-delegation': 'error',
   'orphaned-obligation': 'error',
   'live-supersession': 'error',
@@ -100,6 +102,8 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'broken-reference': 'a citation names a document or anchor that does not exist',
   'reference-outside-corpus': 'a citation names a real document the include patterns did not reach',
   'ambiguous-reference': 'a citation matches more than one document',
+  'duplicate-id': 'a specification is left out for an id another has, or two ids differ only in case or separators',
+  'slug-read-as-number': 'a file named by a whole slug is read as a number of a family its directory does not name',
   'circular-delegation': 'obligations form a cycle, so none of them can ever land, or supersessions do',
   'orphaned-obligation': 'a retired or frozen document still holds open obligations',
   'live-supersession': 'a document has been superseded but still presents itself as current',
@@ -143,6 +147,8 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'broken-reference': 'docs/adr/0004-reference-resolution.md',
   'reference-outside-corpus': 'docs/adr/0004-reference-resolution.md',
   'ambiguous-reference': 'docs/adr/0004-reference-resolution.md',
+  'duplicate-id': 'docs/adr/0004-reference-resolution.md',
+  'slug-read-as-number': 'docs/adr/0004-reference-resolution.md',
   'circular-delegation': 'docs/adr/0005-rules-are-queries.md',
   'orphaned-obligation': 'docs/adr/0003-item-state-signals.md',
   'live-supersession': 'docs/adr/0002-lifecycle-lattice.md',
@@ -296,6 +302,8 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   const claimed = ghostHandovers(graph, emit);
   stalePremises(graph, emit, claimed);
   brokenReferences(corpus, emit);
+  duplicateIds(corpus, options, emit);
+  slugsReadAsNumbers(corpus, emit);
   circularDelegations(graph, emit);
   orphanedObligations(graph, emit);
   supersessions(graph, emit);
@@ -333,6 +341,10 @@ const REFERENCE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>([
   // journal answers for as squarely as a link that goes nowhere. ADR-0011 keeps
   // a record's obligations out of the report, not its references.
   'unknown-relation-key',
+  // A name every citation of a document lands on, or misses it by, is the
+  // record's to answer for as its links are.
+  'duplicate-id',
+  'slug-read-as-number',
 ]);
 
 /**
@@ -562,6 +574,63 @@ function brokenReferences(corpus: ResolvedCorpus, emit: Emit): void {
       target: ref.target,
       related: [],
       hint: brokenHint(ref),
+    }));
+  }
+}
+
+/**
+ * Specifications a citation cannot tell apart by their ids (ADR-0004,
+ * amended 2026-12-13): each left out of the graph for an id another already
+ * has, and each kept whose id folds to the key of one kept before it, as
+ * `setup-ci` does to `set-up-ci`. A row a configured register leaves out for
+ * its key is `duplicate-key`'s, which names the register's fix: one defect,
+ * one finding.
+ */
+function duplicateIds(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit): void {
+  for (const duplicate of corpus.duplicates) {
+    if (options.registers?.isRegister(duplicate.at.file) === true) continue;
+    const what = duplicate.file === true ? 'file' : 'region';
+    emit('duplicate-id', () => ({
+      message: `"${duplicate.id}" is already the id of ${formatRef(duplicate.first)}, so this ${what} is left out of the graph: nothing in it is checked`,
+      at: duplicate.at,
+      nodes: [duplicate.id],
+      target: `${duplicate.at.file}:${duplicate.at.span.start.line}`,
+      related: [related(duplicate.first, 'the specification that keeps the id')],
+      hint: `rename one of the two, or declare an id of its own for this ${what}`,
+    }));
+  }
+  for (const ids of corpus.foldedIds) {
+    // Each id after the first collides with every one before it, and renaming
+    // it settles all of them: one finding an id, at the id, naming the first.
+    const [first, ...later] = ids;
+    for (const id of later) {
+      emit('duplicate-id', () => ({
+        message: `"${id}" differs from "${first!}" only in case or separators, so a citation spelled as neither matches both`,
+        at: corpus.nodes.get(id)!.at,
+        nodes: [id, first!],
+        target: first!,
+        related: ids.filter((other) => other !== id).map((other) => related(corpus.nodes.get(other)!.at, `"${other}" folds to the same key`)),
+        hint: 'rename one of them, or declare an id for one that a citation can tell apart from the other',
+      }));
+    }
+  }
+}
+
+/**
+ * A file named by a whole slug and read as a number of a family its
+ * directory does not name (ADR-0004, amended 2026-12-13). The number started
+ * that family, and prose spelling another of its numbers, "OAuth1", became a
+ * citation of a document nobody wrote. An `id:` that is the stem takes the
+ * number back, and one that is the number keeps it on purpose.
+ */
+function slugsReadAsNumbers(corpus: ResolvedCorpus, emit: Emit): void {
+  for (const read of corpus.slugNumbers) {
+    emit('slug-read-as-number', () => ({
+      message: `named "${read.name}", it is read as ${read.id} from its ${read.from === 'stem' ? 'name' : 'title'}, a number of a family its directory does not name`,
+      at: read.at,
+      nodes: [read.id],
+      related: [],
+      hint: `write "id: ${read.name}" in its front matter to name it by its file and start no family, or "id: ${read.id}" to keep the number`,
     }));
   }
 }

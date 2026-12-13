@@ -245,7 +245,7 @@ function placeholderProblems(template: string, arity: number, where: string): st
  *
  * Sharing one global regex between this and {@link placeholderProblems} is safe
  * and not an oversight: `matchAll` works on a clone, and `replace` resets
- * `lastIndex` on entry and on exit. The hazard `CLAUDE.md` warns about is a
+ * `lastIndex` on entry and on exit. The hazard `AGENTS.md` warns about is a
  * `/g` regex whose cursor survives a call, and neither of these keeps one.
  *
  * The index cannot be out of range when `execute` produced the match - a path is

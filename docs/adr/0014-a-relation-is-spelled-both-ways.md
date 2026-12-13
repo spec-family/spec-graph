@@ -108,7 +108,7 @@ which is a narrow enough gate that a repository seeing it almost certainly has
 the defect it names. `--rule unknown-relation-key=off` for the ones that do not.
 
 The vocabulary grew from twenty-five keys to fifty-six. That is the shape this
-project prefers - [CLAUDE.md](../../CLAUDE.md) asks for a table entry rather than
+project prefers - [AGENTS.md](../../AGENTS.md) asks for a table entry rather than
 a code change - and the cost is that every added key is a word a repository can
 no longer use in front matter for something else.
 

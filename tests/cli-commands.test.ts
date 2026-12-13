@@ -10,7 +10,7 @@ import { RULE_IDS, RULE_QUERIES } from '../src/rules.js';
  * What each command prints and what it takes from the repository: the messages
  * a person reads, the fields a script parses, and the exit code CI reads.
  * Every test that writes to disk writes under a directory named for its
- * process (CLAUDE.md).
+ * process (AGENTS.md).
  */
 
 const DEMO = 'tests/fixtures/demo';

@@ -732,7 +732,7 @@ describe('diff', () => {
   /**
    * Two exports of the demo corpus, the earlier one missing a relation, written to
    * a directory named for this process as every test that writes to disk here is
-   * (CLAUDE.md), and removed afterwards.
+   * (AGENTS.md), and removed afterwards.
    */
   async function withExports(body: (dir: string, removed: { kind: string; from: string; to: string }) => Promise<void>): Promise<void> {
     const { mkdir, rm, writeFile } = await import('node:fs/promises');

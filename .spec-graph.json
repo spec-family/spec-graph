@@ -3,11 +3,11 @@
     "docs/**/*.md",
     "README.md",
     "CONTRIBUTING.md",
-    "CLAUDE.md"
+    "AGENTS.md"
   ],
   "orientation": {
     "files": [
-      "CLAUDE.md",
+      "AGENTS.md",
       "CONTRIBUTING.md"
     ],
     "extensions": [

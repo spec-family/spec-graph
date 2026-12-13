@@ -459,7 +459,10 @@ const LINK = /\[([^\]]*)\]\(([^)]*)\)/g;
  * acknowledged.
  */
 function targetsIn(text: string): string[] {
-  return text.split(/[,;、，；]|\sand\s/).flatMap((token) => cleaned(unwrapped(token.replace(/[()<>"'（）]/g, ' ').trim())));
+  // A bracket or a quote stands between words as a space does. `unwrapped`
+  // reads a token's ends as it reads a space, so the space is left for
+  // `cleaned` to take off.
+  return text.split(/[,;、，；]|\sand\s/).flatMap((token) => cleaned(unwrapped(token.replace(/[()<>"'（）]/g, ' '))));
 }
 
 /** A target with the space around it taken off, or none where nothing or a sentence is left. */
@@ -476,6 +479,7 @@ function cleaned(token: string): string[] {
  */
 function withoutEmphasis(text: string): string {
   const plain = text.replace(/[`*]/g, '');
+  // mutation-equivalent next-line StringLiteral `''` -> `"Stryker was here!"`: the one caller only searches the result for a supersession keyword and reads what follows it, and no keyword starts in the marker, which ends in a mark, so the match and its tail are the same with it in front.
   let out = '';
   let last = 0;
   for (const link of plain.matchAll(LINK)) {

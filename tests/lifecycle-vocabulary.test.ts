@@ -314,6 +314,9 @@ describe('the successor a status names', () => {
     expect(supersessionTargetsIn('Superseded by x-y and _y-z_')).toEqual(['x-y', 'y-z']);
     expect(supersessionTargetsIn('Superseded by ADR-1 andADR-2')).toEqual(['ADR-1 andADR-2']);
     expect(supersessionTargetsIn('Superseded by brand-new')).toEqual(['brand-new']);
+    // A bracket between two words parts them, as a space does: `x-yz` is another name.
+    expect(supersessionTargetsIn('Superseded by x-y(z)')).toEqual(['x-y z']);
+    expect(supersessionTargetsIn('Superseded by (x-y), "y-z"')).toEqual(['x-y', 'y-z']);
   });
 
   it('keeps a _ inside a name or a path, and takes off only the _ that wraps a word', () => {

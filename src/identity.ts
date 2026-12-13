@@ -496,8 +496,9 @@ export function headingId(heading: string | null): string | null {
  */
 function titleNumber(heading: string | null): (NumberRead & { readonly prefix: string }) | null {
   const token = headingId(heading);
-  const parsed = token === null ? null : parseNumberedId(token);
-  return parsed !== null && !NOT_A_FAMILY_OF_DOCUMENTS.has(parsed.prefix.toLowerCase()) ? parsed : null;
+  if (token === null) return null;
+  const parsed = parseNumberedId(token)!;
+  return NOT_A_FAMILY_OF_DOCUMENTS.has(parsed.prefix.toLowerCase()) ? null : parsed;
 }
 
 /** A declaration's number: a prefix and a number, or a bare number. */

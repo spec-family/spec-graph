@@ -408,6 +408,17 @@ describe('ids that fold to one key', () => {
     ]);
   });
 
+  it('name a document by its id before another answers to the key as an alias', async () => {
+    // `docs/adr/use-postgres.md` is ADR-0007, and answers to `use-postgres` by its name.
+    const { diagnostics, corpus } = await analyse({
+      'docs/notes/use-postgres.md': '# Postgres notes\n',
+      'docs/adr/use-postgres.md': '# ADR-0007: Use Postgres\n',
+      'docs/notes/index-page.md': '# Index\n\nSee [[Use-Postgres]].\n',
+    });
+    expect(diagnostics.filter((d) => d.rule === 'ambiguous-reference')).toEqual([]);
+    expect(corpus.edges.filter((edge) => edge.from === 'index-page').map((edge) => edge.to)).toEqual(['use-postgres']);
+  });
+
   it('do not include an id that folds to a key of its own, which a folded spelling still reaches', async () => {
     const { diagnostics, corpus } = await analyse({
       'docs/records/use-postgres.md': '# Postgres\n',

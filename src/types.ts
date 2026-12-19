@@ -429,6 +429,12 @@ export interface DuplicateId {
   readonly at: SourceRef;
   /** A whole file, rather than a region of one, was left out. */
   readonly file?: boolean | undefined;
+  /**
+   * A table's row was left out, rather than a file or a heading's region. In
+   * a configured register `duplicate-key` names these alone, and every other
+   * duplicate there is `duplicate-id`'s (ADR-0035).
+   */
+  readonly row?: boolean | undefined;
   /** Where the specification that kept the id was declared. */
   readonly first: SourceRef;
 }
@@ -620,6 +626,7 @@ export type RuleId =
   | 'malformed-release-target'
   | 'unmet-release-target'
   | 'unread-register'
+  | 'uncounted-register-row'
   | 'incomplete-protocol'
   | 'undated-result'
   | 'target-without-protocol'
@@ -730,17 +737,76 @@ export interface SkippedFile {
 }
 
 /**
- * A register `check --release` gates that the run made no document of
- * (ADR-0032, amended 2026-12-19), with why: a `registers.files` pattern that
- * matches no register - no file, or only files a `!` takes back - placed in
- * the configuration file `config`; a file the run's
- * patterns or an ignore leave out, with the directory the walk skips by
- * default that it is under, if any; one over `limit`, the size a file is read
- * up to; one the read failed on; and one the run read and made no document
- * of, which `@spec-ignore` in it does.
+ * A configured register the run did not read (ADR-0035), with why: a
+ * `registers.files` pattern that matches no register - no file, or only
+ * files a `!` takes back - placed in the configuration file `config`; a file
+ * the run's patterns or an ignore leave out, with the directory the walk
+ * skips by default that leaves it out, where giving that directory back
+ * would read it; one over `limit`, the size a file is read up to; one the
+ * read failed on, or a directory under a pattern the walk could not list
+ * (`listing`);
+ * one the run read and made no document of, which `@spec-ignore` in it does;
+ * and one the run made a document of that holds no register table. Read
+ * means the run made a document of the file and found a register table in
+ * it, and the reason only annotates an entry.
  */
 export type UnreadRegister =
   | { readonly reason: 'no-file'; readonly pattern: string; readonly config: string }
   | { readonly reason: 'left-out'; readonly path: string; readonly directory: string | null }
   | { readonly reason: 'size'; readonly path: string; readonly limit: number }
-  | { readonly reason: 'unreadable' | 'no-document'; readonly path: string };
+  | { readonly reason: 'unreadable'; readonly path: string; readonly listing?: true | undefined }
+  | { readonly reason: 'no-document' | 'no-table'; readonly path: string };
+
+/**
+ * Why a table line of a read register is one no register row explains. A
+ * cause words the finding and never decides it: a line is uncounted for
+ * what explains it, not for what dropped it (ADR-0035). The first four are a
+ * register table's row that names nothing: no key cell or an empty one, a
+ * key that is an anchor alone, a placeholder such as `TBD`, and punctuation
+ * alone.
+ */
+export type UncountedCause =
+  | 'empty'
+  | 'anchor-only'
+  | 'placeholder'
+  | 'punctuation'
+  | 'left-out'
+  | 'not-a-register-table'
+  | 'after-unclosed-comment'
+  | 'heading-or-fence'
+  | 'not-counted';
+
+/** A table line of a read register that nothing the run counted explains (ADR-0035). */
+export interface UncountedLine {
+  readonly file: string;
+  /** 1-based. */
+  readonly line: number;
+  readonly role: 'header' | 'delimiter' | 'body';
+  readonly cause: UncountedCause;
+}
+
+/** A row of a register whose release target does not read, or an open row the release reaches (ADR-0035). */
+export interface AccountedRow {
+  readonly file: string;
+  readonly line: number;
+  readonly key: string;
+}
+
+/**
+ * A release as an account of its registers (ADR-0035): what is there less
+ * what was read, the table lines no counted row explains, and the counted
+ * rows whose target does not read or that the release reaches. The answer
+ * is read from the legs, never from the findings, so nothing that lowers a
+ * finding moves it.
+ */
+export interface ReleaseAccount {
+  readonly unread: readonly UnreadRegister[];
+  readonly uncounted: readonly UncountedLine[];
+  readonly malformed: readonly AccountedRow[];
+  /** `target` is `null` for an untargeted row the next major reaches. */
+  readonly blocking: readonly (AccountedRow & { readonly target: string | null })[];
+  /** The rules of the legs a `--rule` typed for a release run lowered, whether or not their leg holds an entry. */
+  readonly waived: readonly RuleId[];
+  /** Whether every leg is empty or waived. */
+  readonly passed: boolean;
+}

@@ -217,7 +217,7 @@ export function resolveCorpus(
         at: entry.document.at,
         leftOut: true,
       });
-      duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file });
+      duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file, row: entry.row !== null });
       leftOut.push(entry);
       continue;
     }

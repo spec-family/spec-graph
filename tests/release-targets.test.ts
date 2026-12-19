@@ -310,6 +310,7 @@ describe('the open rows of a register', () => {
     expect(summariseRegisters(corpus, check)).toEqual([
       {
         file: 'review.md',
+        rows: 5,
         statuses: { open: 1, proposed: 1, decided: 2, done: 1 },
         open: [
           { key: 'refund-ten', status: 'open', line: 5, target: '0.10.0' },
@@ -325,7 +326,7 @@ describe('the open rows of a register', () => {
       },
     ]);
     const plain = analysed(review);
-    expect(Object.keys(summariseRegisters(plain.corpus, plain.check)[0]!)).toEqual(['file', 'statuses', 'open', 'targets']);
+    expect(Object.keys(summariseRegisters(plain.corpus, plain.check)[0]!)).toEqual(['file', 'rows', 'statuses', 'open', 'targets']);
     const none = analysed(register('| `refund-none` | None. | decided |'));
     expect(summariseRegisters(none.corpus, none.check)[0]!.targets).toEqual([]);
   });
@@ -386,6 +387,11 @@ describe('the open rows of a register', () => {
       );
       await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'] }));
       await refused(['check', '--release', '1.0.0'], 'configures none: a gate over no register passes every release');
+      // Probe P3: patterns that only take files back name no register either (ADR-0035).
+      await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: { ...CONFIG, files: ['!review.md'] } }));
+      await refused(['check', '--release', '1.0.0'], 'spec-graph: --release gates the open rows of the registers a configuration names, and .spec-graph.json configures none');
+      await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: { ...CONFIG, files: ['review.md', '!draft.md'] } }));
+      expect((await run('check', '--release', '0.8.1')).code).toBe(EXIT_OK);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

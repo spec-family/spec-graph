@@ -8,14 +8,14 @@ import { EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
 import { MAX_FILE_SIZE } from '../src/glob.js';
 import { createRegisterCheck, parseRelease, RELEASE_GATE, RELEASE_RULES, RELEASE_SEVERITIES, type RegisterCheck } from '../src/registers.js';
 import { RULE_IDS } from '../src/rules.js';
-import { analyse, analyseSources } from '../src/runner.js';
+import { analyse, analyseSources, unlistedRegisters } from '../src/runner.js';
 import type { RegistersConfig } from '../src/types.js';
 
 /**
  * The release gate held against the configuration (ADR-0032, amended
- * 2026-12-19): every rule says whether its finding can change what
- * `check --release` answers, and each that can fails the release whatever
- * strict, the configuration and a baseline say.
+ * 2026-12-19, and ADR-0035): every rule says whether its finding can change
+ * what `check --release` answers, and each that can fails the release
+ * whatever strict, the configuration and a baseline say.
  */
 
 const CONFIG: RegistersConfig = {
@@ -27,8 +27,8 @@ const register = (...rows: string[]): string => ['# Review', '', ...header, ...r
 
 /** For each rule that decides a release, a register whose release 0.6.0 that rule alone fails. */
 const FAILS_ALONE: Readonly<Record<string, string>> = {
-  // The second `refund-limit` is open before v0.6.0, and left out of the graph.
-  'duplicate-key': register('| `refund-limit` | Over. | done |', '| `refund-limit` | Again. | decided (before v0.6.0) |'),
+  // A row whose key is a placeholder, open before v0.6.0, that no release counts.
+  'uncounted-register-row': register('| `refund-limit` | Over. | done |', '| TBD | Lost. | decided (before v0.6.0) |'),
   // A closed row's target that does not read.
   'malformed-release-target': register('| `refund-limit` | Over. | done (before 0.6) |'),
   // An open row the release waits on.
@@ -41,8 +41,8 @@ describe('the release gate', () => {
     expect(Object.keys(RELEASE_GATE).sort()).toEqual([...RULE_IDS].sort());
   });
 
-  it('is a row left out of the open ones, a target that does not read, a row the release waits on, and a register left unread', () => {
-    const gate = ['duplicate-key', 'malformed-release-target', 'unmet-release-target', 'unread-register'];
+  it('is a table line no counted row explains, a target that does not read, a row the release waits on, and a register left unread', () => {
+    const gate = ['malformed-release-target', 'uncounted-register-row', 'unmet-release-target', 'unread-register'];
     expect([...RELEASE_RULES].sort()).toEqual(gate);
     expect(RELEASE_SEVERITIES).toEqual(Object.fromEntries(gate.map((rule) => [rule, 'error'])));
     // Each rule in the gate has its release run below: a row's from a
@@ -58,9 +58,12 @@ describe('the release gate', () => {
     const log = (): boolean => true;
     for (const [rule, review] of Object.entries(FAILS_ALONE)) {
       const marked = `<!-- @spec-history -->\n\n${review}`;
-      // An ordinary run reads a log as history (ADR-0011) ...
-      expect(rules(review, plain, log), rule).toEqual([]);
-      expect(rules(marked, plain), rule).toEqual([]);
+      // An ordinary run reads a log as history (ADR-0011), and exempts what
+      // a finding says of its rows. A line no row is on is about no row, and
+      // the release will fail on it: it warns as it does anywhere.
+      const history = rule === 'uncounted-register-row' ? [rule] : [];
+      expect(rules(review, plain, log), rule).toEqual(history);
+      expect(rules(marked, plain), rule).toEqual(history);
       // ... and a release run holds it to the release all the same, as
       // `historyPatterns` and `@spec-history` are the configuration's.
       expect(rules(review, release, log), rule).toEqual([rule]);
@@ -84,13 +87,15 @@ describe('the release gate', () => {
       };
       await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], historyPatterns: ['review.md'], registers: CONFIG }));
       await writeFile(`${root}/review.md`, register('| `a` | Over. | done (before 0.6) |', '| `b` | Over. | done |', '| `b` | Again. | open (before v0.6.0) |', '| `c` | Over. | open (before v0.6.0) |'));
-      expect(await reported()).toEqual([EXIT_FAILED, ['malformed-release-target error', 'duplicate-key error', 'unmet-release-target error']]);
-      // The register is no log here: the key's first holder is, and the
-      // second row, left out of the graph, has no finding but this one.
+      // The second `b`, left out of the graph, is a line no counted row is
+      // on; the log exempts its duplicate-key, and the account fails all the same.
+      expect(await reported()).toEqual([EXIT_FAILED, ['malformed-release-target error', 'uncounted-register-row error', 'unmet-release-target error']]);
+      // The register is no log here: the key's first holder is, and the log
+      // exempts the duplicate-key. The row it left out is lost all the same.
       await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], historyPatterns: ['journal.md'], registers: CONFIG }));
       await writeFile(`${root}/journal.md`, '---\nid: refund-limit\n---\n\n# Journal\n');
       await writeFile(`${root}/review.md`, register('| `refund-limit` | Over. | open (before v0.6.0) |'));
-      expect(await reported()).toEqual([EXIT_FAILED, ['duplicate-key error']]);
+      expect(await reported()).toEqual([EXIT_FAILED, ['uncounted-register-row error']]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -137,10 +142,10 @@ describe('the release gate', () => {
 });
 
 /**
- * A register the release gates and the run makes no document of (ADR-0032,
- * amended 2026-12-19): the gate answers from the rows the run read, so each
- * way a register goes unread is a finding the release fails on, as an open
- * row is.
+ * A register the release gates and the run makes no document of (ADR-0035,
+ * which took it over from ADR-0032's 2026-12-19 amendment): the gate answers
+ * from the rows the run read, so each way a register goes unread is a finding
+ * the release fails on, as an open row is, and a warning in an ordinary check.
  */
 describe('a register the release gates and the run makes no document of', () => {
   const OPEN = register('| `refund-limit` | Over. | decided (before v0.6.0) |');
@@ -238,15 +243,16 @@ describe('a register the release gates and the run makes no document of', () => 
           unread(
             'docs/build/review.md',
             'the run leaves it out: it is under build/, a directory the walk skips by default',
-            'give the directory back with --ignore "!build", or "!build" in "ignore"',
+            'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!build", or "!build" in "ignore"',
           ),
         ],
       ]);
       // Given back as the hint says, the run reads it and fails on its open row instead.
       expect(await run(config, 'check', '--release', '0.6.0', '--ignore', '!build')).toEqual(unmet('docs/build/review.md'));
       expect(await run({ ...config, ignore: ['!build'] })).toEqual(unmet('docs/build/review.md'));
-      // An ordinary check gates nothing and leaves build/ unread as it did.
-      expect(await run(config, 'check')).toEqual([EXIT_OK, []]);
+      // An ordinary check gates nothing, and says so before the release does:
+      // the configuration's own scope leaves build/ out.
+      expect(await run(config, 'check')).toEqual([EXIT_OK, [expect.objectContaining({ rule: 'unread-register', severity: 'warning', file: 'docs/build/review.md' })]]);
       // A version-control store holds history, not the tree: no register is there.
       await rm(`${root}/docs/build`, { recursive: true });
       await writeFile(`${root}/docs/review.md`, CLOSED);
@@ -284,8 +290,9 @@ describe('a register the release gates and the run makes no document of', () => 
       expect(await run(ignored, 'check', '--release', '0.6.0', '--rule', 'unread-register=error')).toEqual(fails);
       // Another rule's waiver waives nothing here.
       expect(await run(ignored, 'check', '--release', '0.6.0', '--rule', 'unmet-release-target=off')).toEqual(fails);
-      // Without a release nothing is gated, and the register goes unread as any document an ignore covers.
-      expect(await run(ignored, 'check')).toEqual([EXIT_OK, []]);
+      // Without a release nothing is gated, and the configuration's ignore
+      // that leaves the register out is a warning there.
+      expect(await run(ignored, 'check')).toEqual([EXIT_OK, [{ ...finding, severity: 'warning' }]]);
     });
   });
 
@@ -300,6 +307,89 @@ describe('a register the release gates and the run makes no document of', () => 
       // Named for a directory the walk skips, and under none: the patterns leave it out.
       await writeFile(`${root}/docs/target`, CLOSED);
       expect(await run(registers('docs/review.md', 'docs/target'))).toEqual([EXIT_FAILED, [unread('docs/target', ...LEFT_OUT)]]);
+
+      // A directory the walk skips is named only where giving it back reads
+      // the register: not where the patterns never reach it, nor where an
+      // ignore, the configuration's or one typed, takes it out again.
+      await mkdir(`${root}/build`, { recursive: true });
+      await writeFile(`${root}/build/ledger.md`, register('| `ledger-limit` | Over. | done |'));
+      const built = registers('docs/review.md', 'build/ledger.md');
+      const named: Checked = [
+        EXIT_FAILED,
+        [unread('build/ledger.md', 'the run leaves it out: it is under build/, a directory the walk skips by default', 'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!build", or "!build" in "ignore"')],
+      ];
+      expect(await run(built)).toEqual(named);
+      expect(await run({ ...built, patterns: ['docs/**/*.md'] })).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run({ ...built, ignore: ['!build', 'build/**'] })).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run(built, 'check', '--release', '0.6.0', '--ignore', 'build/**')).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run({ ...built, ignore: ['!build'] })).toEqual([EXIT_OK, []]);
+    });
+  });
+
+  it('leads with the pattern that keeps out a register under any directory the walk skips, nested as deep as it is', async () => {
+    await inRepository('node-modules', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      await mkdir(`${root}/packages/a/node_modules/kit`, { recursive: true });
+      await writeFile(`${root}/packages/a/node_modules/kit/review.md`, OPEN);
+      expect(await run(registers('**/review.md'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'packages/a/node_modules/kit/review.md',
+            'the run leaves it out: it is under node_modules/, a directory the walk skips by default',
+            'add "!**/node_modules/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!node_modules", or "!node_modules" in "ignore"',
+          ),
+        ],
+      ]);
+      // As the hint says, nested as deep as it is.
+      expect(await run(registers('**/review.md', '!**/node_modules/**'))).toEqual([EXIT_OK, []]);
+      await mkdir(`${root}/vendor/kit`, { recursive: true });
+      await writeFile(`${root}/vendor/kit/review.md`, OPEN);
+      expect(await run(registers('**/review.md', '!**/node_modules/**'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'vendor/kit/review.md',
+            'the run leaves it out: it is under vendor/, a directory the walk skips by default',
+            'add "!**/vendor/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!vendor", or "!vendor" in "ignore"',
+          ),
+        ],
+      ]);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**'))).toEqual([EXIT_OK, []]);
+      // A built copy of the project's own register, under dist/, is kept out the same way (L1).
+      await mkdir(`${root}/packages/a/dist/docs`, { recursive: true });
+      await writeFile(`${root}/packages/a/dist/docs/review.md`, OPEN);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'packages/a/dist/docs/review.md',
+            'the run leaves it out: it is under dist/, a directory the walk skips by default',
+            'add "!**/dist/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!dist", or "!dist" in "ignore"',
+          ),
+        ],
+      ]);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**', '!**/dist/**'))).toEqual([EXIT_OK, []]);
+    });
+  });
+
+  it('warns in an ordinary check of what the configuration leaves out, and of nothing typed paths leave out', async () => {
+    await inRepository('typed', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      const config = registers('docs/review.md');
+      expect(await run(config, 'check', 'notes/plan.md')).toEqual([EXIT_OK, []]);
+      expect(await run(config, 'check', 'notes')).toEqual([EXIT_OK, []]);
+      // Typed narrowing is no scope of the configuration's, and a release
+      // reads every register all the same.
+      expect(await run(config, 'check', '--release', '0.6.0', 'notes/plan.md')).toEqual([EXIT_FAILED, [unread('docs/review.md', ...LEFT_OUT)]]);
+      // A typed ignore narrows as typed paths do.
+      expect(await run(config, 'check', '--ignore', 'docs/**')).toEqual([EXIT_OK, []]);
+      // The configuration's own ignore is its scope, typed paths or none.
+      const ignored = { ...config, ignore: ['docs/**'] };
+      const warned: Checked = [EXIT_OK, [{ ...unread('docs/review.md', ...LEFT_OUT), severity: 'warning' }]];
+      expect(await run(ignored, 'check')).toEqual(warned);
+      expect(await run(ignored, 'check', 'notes/plan.md')).toEqual(warned);
+      expect(await run({ ...config, patterns: ['notes/*.md'] }, 'check')).toEqual(warned);
     });
   });
 
@@ -322,6 +412,28 @@ describe('a register the release gates and the run makes no document of', () => 
     await inRepository('unreadable', async (run, root) => {
       await chmod(`${root}/docs/review.md`, 0o000);
       expect(await run(registers('docs/review.md'))).toEqual([EXIT_FAILED, [unread('docs/review.md', 'the run could not read it', 'let the run read it')]]);
+    });
+  });
+
+  // Windows lists a directory whatever its mode says, and root lists every one.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names a directory under a registers.files pattern the run could not list', async () => {
+    await inRepository('unlistable', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      await mkdir(`${root}/docs/locked`, { recursive: true });
+      await writeFile(`${root}/docs/locked/review.md`, OPEN);
+      await chmod(`${root}/docs/locked`, 0o000);
+      try {
+        const unlisted = (path: string): Finding => ({
+          ...unread(path, 'the run could not list it', 'let the run list it'),
+          message: `${path} is a directory a pattern of "registers.files" reaches into, and the run could not list it, so the release gates no register in it`,
+        });
+        expect(await run(registers('docs/**/review.md'))).toEqual([EXIT_FAILED, [unlisted('docs/locked')]]);
+        // A directory no pattern reaches beneath is no register's.
+        expect(await run(registers('docs/review.md'))).toEqual([EXIT_OK, []]);
+        expect(await run(registers('docs/**/review.md', '!docs/locked/**'))).toEqual([EXIT_OK, []]);
+      } finally {
+        await chmod(`${root}/docs/locked`, 0o700);
+      }
     });
   });
 
@@ -348,6 +460,9 @@ describe('a register the release gates and the run makes no document of', () => 
     await inRepository('no-register', async (run, root) => {
       await writeFile(`${root}/docs/review.md`, CLOSED);
       expect(await run(registers('docs/review.md', 'docs/reveiw.md'))).toEqual([EXIT_FAILED, [noRegister('docs/reveiw.md')]]);
+      // A name a pattern walks into that is a file's is no directory the run
+      // could not list: there is no register beneath it.
+      expect(await run(registers('docs/review.md', 'docs/review.md/**'))).toEqual([EXIT_FAILED, [noRegister('docs/review.md/**')]]);
       // Every file the pattern matches is one a `!` takes back.
       expect(await run(registers('docs/*.md', '!docs/*.md'))).toEqual([EXIT_FAILED, [noRegister('docs/*.md')]]);
       // One pattern matching a register is no reason to pass another.
@@ -364,14 +479,57 @@ describe('a register the release gates and the run makes no document of', () => 
     });
   });
 
-  it('is found by analyse() only where it gates a release, and counts a register read through a link it follows', async () => {
+  it('names each directory it could not list that a pattern reaches beneath, and the root as .', () => {
+    // The walk that could not list them is POSIX-only to test; what it makes of them is not.
+    expect(unlistedRegisters(['docs/**/review.md', '!docs/old/**'], ['', 'docs/locked', 'docs/old', 'notes'])).toEqual([
+      { reason: 'unreadable', path: '.', listing: true },
+      { reason: 'unreadable', path: 'docs/locked', listing: true },
+    ]);
+  });
+
+  it('finds no directory it could not list under a root that is not there', async () => {
+    const root = `tests/fixtures/.tmp/release-gate-unread-nowhere-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    const { account } = await analyse({ root, patterns: ['**/*.md'], registers: CONFIG, release: parseRelease('0.6.0') });
+    expect(account?.unread).toEqual([{ reason: 'no-file', pattern: 'review.md', config: '.spec-graph.json' }]);
+  });
+
+  it('names a directory the walk skips by default where orientation alone would read the register in it', async () => {
+    await inRepository('orientation', async (_run, root) => {
+      await mkdir(`${root}/build`, { recursive: true });
+      await writeFile(`${root}/build/ledger.md`, CLOSED);
+      const options = { root, patterns: ['notes/*.md'], registers: { ...CONFIG, files: ['build/ledger.md'] }, release: parseRelease('0.6.0') };
+      const unreadIn = async (extra: object): Promise<unknown> => (await analyse({ ...options, ...extra })).account?.unread;
+      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] } })).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: 'build' }]);
+      expect(await unreadIn({})).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: null }]);
+      // Given back, the orientation walk reads it.
+      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] }, ignore: ['!build'] })).toEqual([]);
+    });
+  });
+
+  it('is found by analyse() on every run that configures registers, and counts a register read through a link it follows', async () => {
     await inRepository('api', async (_run, root) => {
       const options = { root, ignore: ['docs/**'], registers: { ...CONFIG, files: ['docs/review.md', 'docs/nope.md'] } };
       const found = async (extra: object): Promise<string[]> =>
         (await analyse({ ...options, ...extra })).diagnostics.filter((d) => d.rule === 'unread-register').map((d) => `${d.at.file} ${d.target}`);
-      expect(await found({})).toEqual([]);
       const release = { release: parseRelease('0.6.0') };
+      expect(await found({})).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
       expect(await found(release)).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
+      // Inside the scope the run is told is the configuration's, a register
+      // the run's own ignore leaves out is no warning: typed paths narrowed it.
+      expect(await found({ scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md']);
+      expect(await found({ ...release, scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
+      // Outside the configuration's own scope, what the run's paths reach is
+      // no reason to stay quiet: the configuration alone leaves it out.
+      expect(await found({ patterns: ['docs/**/*.md'], scope: { patterns: ['notes/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
+      // One of the scope's walks reaching it is enough, whatever orientation's reaches.
+      expect(await found({ orientation: { files: ['AGENTS.md'] }, scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md']);
+      // Outside a release run's account, its verdict reads it: a leg left open
+      // fails the run with no finding at error, as a configuration that
+      // lowers the leg's rule leaves it.
+      const lowered = await analyse({ ...options, ...release, ignore: [], registers: { ...CONFIG, files: ['docs/review.md'] }, severities: { 'unmet-release-target': 'warn' } });
+      expect([lowered.ok, lowered.summary.errors, lowered.account?.passed]).toEqual([false, 0, false]);
+      expect(await analyse({ root, ignore: [] })).not.toHaveProperty('account');
       expect(await found({ ...release, configFile: 'package.json' })).toEqual(['docs/review.md docs/review.md', 'package.json docs/nope.md']);
 
       // The walk for what is there follows no link; a run that follows one

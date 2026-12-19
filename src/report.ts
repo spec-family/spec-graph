@@ -28,6 +28,7 @@ import type {
   Diagnostic,
   Edge,
   ParseProblem,
+  ReleaseAccount,
   RuleId,
   Severity,
   SourceRef,
@@ -250,6 +251,11 @@ export function formatReport(result: AnalysisResult, options: ReporterOptions = 
     }
     lines.push('');
   }
+  const account = result.account;
+  // mutation-equivalent next-line ConditionalExpression `account !== undefined` -> `true`: a result names a release only where it configures registers, and every run that configures them makes an account.
+  if (result.release !== undefined && account !== undefined) {
+    lines.push(`${paint.dim(marks.info)} ${accountLine(result.release, account)}`, '');
+  }
 
   const tally: string[] = [];
   if (summary.errors > 0) tally.push(paint.error(`${summary.errors} ${plural(summary.errors, 'error')}`));
@@ -344,6 +350,23 @@ function severityMark(severity: Exclude<Severity, 'off'>, paint: Painter, marks:
     case 'info':
       return paint.info(marks.info);
   }
+}
+
+/**
+ * The account of a release run in one line (ADR-0035): what each leg holds,
+ * and the rules a `--rule` typed for the run waived. The verdict is the
+ * line under it.
+ */
+function accountLine(release: string, account: ReleaseAccount): string {
+  const { unread, uncounted, malformed, blocking } = account;
+  const parts = [
+    unread.length > 0 ? `${unread.length} ${plural(unread.length, 'register')} unread` : 'every register read',
+    uncounted.length > 0 ? `${uncounted.length} ${plural(uncounted.length, 'row')} uncounted` : 'every row counted',
+    ...(malformed.length > 0 ? [`${malformed.length} ${plural(malformed.length, 'target')} malformed`] : []),
+    blocking.length > 0 ? `${blocking.length} open ${plural(blocking.length, 'row reaches', 'rows reach')} it` : 'no open row reaches it',
+  ];
+  const waived = account.waived.length > 0 ? ` (waived: ${account.waived.join(', ')})` : '';
+  return `release ${release}: ${parts.join(', ')}${waived}`;
 }
 
 function plural(count: number, word: string, plural?: string): string {
@@ -901,6 +924,10 @@ export function formatJson(
       registers: result.registers,
       // Absent but on a `check --release` run (ADR-0032).
       release: result.release,
+      // On every run that configures registers; it decides a release run's
+      // exit with the findings, so a contract check reads it rather than
+      // inferring it from them (ADR-0035).
+      account: result.account,
       // The audit trail for what configuration silenced. Always present, unlike
       // the human report's --verbose gate: a machine reader that has to ask for
       // it twice will not ask. See ADR-0008.

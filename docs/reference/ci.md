@@ -197,6 +197,15 @@ ends `(--verbose names them)`, and `--verbose` lists it among the problems.
 A link to a file over the limit is no finding: the line names the file, and
 no pattern would bring it into reach.
 
+A run that configures registers carries `registers`, each with the rows the
+graph counted in it, and `account`: the registers it did not read, the table
+lines it counted no row on, the targets that do not read and the open rows
+the release reaches, with the rules a typed `--rule` waived and whether it
+`passed` ([Registers](registers.md#release-targets)). Under `--release`,
+`ok` is `false` where the account did not pass, as where an error finding
+remains, and a release step reads `ok` or the exit, never the findings
+alone: a configuration can lower a finding, and not the account.
+
 ## What a pull request changed
 
 A check says what is wrong. `spec-graph diff` says what a pull request changed:

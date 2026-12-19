@@ -34,7 +34,8 @@ spec-graph diff <before> <after>     Compare two JSON graph exports.
 --strict                Raise every warning to an error
 --max <n>               Show at most n findings
 --max-warnings <n>      Fail when warnings exceed n
---release <x.y.z>       Fail on open register rows targeted at or before x.y.z
+--release <x.y.z>       Fail on an open row targeted at or before x.y.z, an
+                        unread register or a table line no row was counted on
 --color / --no-color    Force colour on or off; one of the two, not both
 --ascii / --no-ascii    ASCII glyphs or Unicode ones; SPEC_GRAPH_ASCII=1 asks for ASCII
 --verbose               Include parse problems

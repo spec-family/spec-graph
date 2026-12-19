@@ -13,36 +13,106 @@ records.
 
 ## Unreleased
 
+`check --release` answers from an account of the registers it gates, not
+from which rules fired (ADR-0035): what `registers.files` matches against
+what the run read, and each table line in a register against the rows it
+counted. Release runs that passed can fail after upgrading, and an ordinary
+`check` warns where it did not, which fails a `--strict` run: every change
+below that can is listed under Changed, with what to do.
+
 ### Changed
 
-- **A register `check --release` gates and the run makes no document of
-  is an `unread-register` finding** (ADR-0032, amended 2026-12-19). The
-  gate answers from the rows the run read, so `"ignore": ["docs/**"]` over
-  the register, `"patterns"` that do not reach it, a `build/` or
-  `vendor/` above it, which the walk skips by default, `@spec-ignore` on
-  it, or a typo in `registers.files` made `check --release` exit 0 over
-  every row in it. A release run now walks `registers.files` again,
-  skipping no directory but `.git`, `.hg` and `.svn` and with no size
-  limit, and gives an error for each register there that the run made no
-  document of, at the register, saying why - left out by the patterns or
-  an ignore, under a directory skipped by default, over the size a file is
-  read up to, a read that failed, or `@spec-ignore` - and for each pattern
-  that matches no register, at the configuration file. The release gate
-  holds it as it holds `unmet-release-target`: whatever `strict`,
-  `severities` and a baseline say, only `--rule unread-register=warn` or
-  `=off` typed for the run lowers it. A link is not followed, so a
-  register reached only through one is not there: a pattern that names it
-  alone matches no register, and a glob that matches another register as
-  well, such as `docs/**/review.md`, passes over it. An ordinary `check`
-  is unchanged, and so is a release run that reads every register.
-  Upgrading: a release run fails where a register goes unread. Give it
-  back to the run (`--ignore "!build"`, a pattern that reaches it, no
-  `@spec-ignore`), correct `registers.files`, or pass
-  `--rule unread-register=off` in the release step. A pattern led by
-  `**`, such as `**/review.md`, now matches under `node_modules/` and
-  `vendor/` as well: keep a dependency's files out with
-  `!node_modules/**` in `registers.files`, not with the `--ignore` the
-  hint names, which has the run read them.
+- **A release run fails on each register it did not read**,
+  `unread-register`. The gate answered from the rows the run read, so
+  `"ignore": ["docs/**"]` over the register, `"patterns"` or typed paths
+  that do not reach it, a `build/` or `vendor/` above it, which the walk
+  skips by default, `@spec-ignore` on it, a header with a typo in it, or a
+  typo in `registers.files` made `check --release` exit 0 over every row in
+  it. A run now walks `registers.files` again, skipping no directory but
+  `.git`, `.hg` and `.svn` and with no size limit, and reports each
+  register there that it read no register table in, at the register,
+  saying why - left out by the patterns, an ignore or typed paths, under a
+  directory skipped by default, over the size a file is read up to, a read
+  or a directory listing that failed, `@spec-ignore`, or no table under a
+  register's header - and each pattern that matches no register, at the
+  configuration file. Where a directory skipped by default is what leaves
+  a register out, and only there, the hint names `!**/<directory>/**` for
+  `registers.files`, which keeps it out, and `--ignore "!<directory>"`,
+  which gives the directory back.
+  A link is not followed, so a register reached only through one is not
+  there: a pattern that names it alone matches no register, and a glob
+  that matches another register as well, such as `docs/**/review.md`,
+  passes over it. A register table with no rows passes.
+- **A release run fails on each table line in a register that it counted
+  no row on**, `uncounted-register-row`, a new rule. A key cell that is
+  only an anchor or a placeholder such as `?`, `TBD` or `-`, a key a row
+  above or a log already holds, a table after a `<!--` that never closes,
+  a table under a header that is not a register's, a header-only table, or
+  a delimiter row with a tab, a no-break space or a lone carriage return in
+  it left a row out of the gate with no finding, or with one the
+  configuration could lower. Each register's table lines are read by a
+  reader that knows nothing of comments or fences, and each line that is
+  neither a register table's header or delimiter row nor a row the graph
+  counts is a finding, at the line, saying what left it out. A pipe table
+  in a fence or a comment in a register is counted as such lines: move it
+  out of the register. A heading or a fence opener right under a table,
+  which GitHub ends the table at, is such a line too, and its hint asks for
+  a blank line above it.
+- **The exit of a release run reads the account.** It is 1 where an error
+  finding remains, as before, and also where a register is unread, a line
+  uncounted, a target malformed or an open row reached, whatever the
+  configuration, a baseline or a log made of the findings. The four rules
+  of the account, `unread-register`, `uncounted-register-row`,
+  `malformed-release-target` and `unmet-release-target`, are errors there
+  whatever `strict` and `severities` say, no baseline holds one and no log
+  is exempt from one. Only a `--rule` typed for the run waives one, set to
+  `off`, `warn` or `info`. A configuration whose `registers.files` holds
+  negations alone is refused under `--release`, exit 2, as one with no
+  `registers` is.
+- **`duplicate-key` leaves the release gate**, reversing 0.31.0. A row
+  left out for its key is a line the account counts no row on, so lowering
+  the rule no longer passes the release over it, and `duplicate-key` keeps
+  its configured severity in a release run.
+  It names a row left out for its key alone now: a register file whose own
+  id another document has keeps its rows, which the release counts, and is
+  `duplicate-id`, a warning, whose message says that only the rows of its
+  register are checked.
+- **An ordinary `check` warns of an unread register and an uncounted
+  line**, so a lost row shows before the release. It measures a register
+  against the configuration's own patterns and ignore, not the paths typed
+  for the run: `check docs/one.md` says nothing of the other registers.
+- **JSON carries `account`** on every run that configures registers:
+  `unread`, `uncounted`, `malformed` and `blocking`, `waived`, the rules a
+  typed `--rule` waived, and `passed`. Each register in `registers`
+  carries `rows`, the rows the graph counted in it. `release` stays the
+  string it was. The text report of a release run adds one line, such as
+  `release 0.6.0: every register read, 1 row uncounted, no open row reaches it`.
+
+  Upgrading: a release run now fails where a register goes unread and on
+  each table line in one that no row was counted on, and an ordinary
+  `check` warns of both, which fails `--strict` and counts toward
+  `--max-warnings`. Give a register back to the run (a pattern that
+  reaches it, no `ignore` over it, `--ignore "!build"`, no `@spec-ignore`),
+  correct `registers.files` and the header, give each row a key of its own
+  and no placeholder, close an open comment above a table, and move a
+  table that is no register's out of the register file. A pattern led by
+  `**`, such as `**/review.md`, now matches at any depth under
+  `node_modules/`, `vendor/`, `build/`, `dist/` and the other directories
+  the walk skips by default: keep a dependency's files or a built copy out
+  with `!**/<directory>/**` in `registers.files`, such as
+  `!**/node_modules/**` or `!**/dist/**`, as the hint names it, not with
+  the `--ignore` it names beside it, which has the run read every file in
+  the directory. A
+  release step that must pass over a part of the account passes
+  `--rule <rule>=off` itself, which JSON `account.waived` lists; the
+  configuration waives nothing. A row `duplicate-key` leaves out still
+  fails a release where the configuration lowers the rule, as
+  `uncounted-register-row`. A register file whose own id collides now
+  warns as `duplicate-id`, which fails a `--strict` run, instead of
+  failing the release. A `registers.files` of negations alone is refused under
+  `--release`. Pin a release workflow to `@spec-family/spec-graph@0.32.0`
+  or later: an older release runs the older gate over the same command and
+  says nothing of what it did not read.
 
 ## 0.31.0
 

@@ -156,7 +156,10 @@ that the configuration could keep a register from being read at all.
   the file keeps its rows. The rule does not tell the two apart, so a
   release run fails there too, closed rather than open; the step that must
   pass such a file says `--rule duplicate-key=off`, which lowers it for
-  rows as well.
+  rows as well. [ADR-0035](0035-a-release-is-an-account-of-its-registers.md)
+  reverses this (2026-12-20): a row left out for its key is a table line
+  the release counted as no row, so `duplicate-key` leaves the gate, and a
+  register's own file whose id collides is `duplicate-id`'s.
 - **The rest leave every row counted as its register writes it.** A row
   whose status no word names is open and held to its target
   (`unknown-register-status`); what a closed row lacks
@@ -171,36 +174,18 @@ that the configuration could keep a register from being read at all.
   English, and would refuse a project whose closing word happens to read as
   open. A project that must hold its register's vocabulary fixed holds its
   configuration, as it holds any file its release depends on.
-- **A register the run makes no document of is a finding (2026-12-19).**
-  The gate answers from findings, so it cannot see what gives none, and
-  the configuration could keep a register from being read: `ignore` over
-  it, `patterns` that leave it out, `@spec-ignore` on it, a
-  `registers.files` pattern that matches no file. So could the walk
-  itself: a register under `build/` or `vendor/`, which it skips by
-  default, was never read. Each let a release pass over every row in it.
-  The gate now counts the registers that are there less the ones read.
-  There is a second walk of `registers.files` with no ignore, no size
-  limit and no directory skipped but a version-control store, which holds
-  history and not the tree, joined with each register the run read,
-  whether or not it made a document of it. Each register there that the
-  run made no document of is `unread-register`, saying why, and so is
-  each pattern that matches no register. The walk follows no link, as the
-  CLI never does, so a register reached only through one is not there: a
-  pattern that names it alone matches no register, and a glob that
-  matches another register as well passes over it. The
-  rule decides a release, so the gate holds it like the rest, and only a
-  `--rule` typed for the run waives it: `off` or `warn` passes the
-  release over the register, which is a choice made in the release step
-  where it is seen, and `error` waives nothing. A refusal at exit 2 was
-  tried first and given up: it took the waiver away and set an unread
-  register apart from an unread row, which a fuller account of the
-  release will report as findings too.
-- **Not covered yet: a row the gate never reads.** A row can still leave a
-  register the run read with no finding: a key cell that is only an anchor
-  or a placeholder such as `?` or `TBD`, a table after an unclosed
-  `<!--`. Each lets a release pass over a row nobody closed. Closing them
-  is a gate that answers from what was read against what was counted,
-  rather than from which rules fired, and is a design of its own.
+- **A register the run makes no document of is a finding (2026-12-19)**,
+  `unread-register`: the configuration could keep a register from being
+  read, by an `ignore` over it, `patterns` that leave it out,
+  `@spec-ignore` on it or a `registers.files` pattern that matches no
+  file, and so could the walk, which skips `build/` and `vendor/` by
+  default. [ADR-0035](0035-a-release-is-an-account-of-its-registers.md)
+  holds it now, as one leg of the account of what a release read.
+- **A row the gate never read** (2026-12-20): a key cell that is only an
+  anchor or a placeholder, a table after an unclosed `<!--`. ADR-0035
+  answers a release from what was read against what was counted, rather
+  than from which rules fired, and such a row is a table line counted as
+  none, `uncounted-register-row`.
 
 ### Rejected
 

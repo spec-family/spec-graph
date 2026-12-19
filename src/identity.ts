@@ -318,8 +318,12 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // escape would take it back and has not, and where the graph used it,
   // which is wherever the file declares no number: the name's number, from
   // its stem or its title, is then the first candidate. A number the file
-  // declares is meant.
-  const slugNumber: SlugNumber | null = slug !== null && !slug.escaped && declared === null ? { name: slug.name, from: slug.from } : null;
+  // declares is meant, unless the declaration only repeats the name: an `id`
+  // that does is the escape, and anything else says no more than the name
+  // did. `slug: pep-0008` in `pep-0008.md`, a URL segment, gives the number
+  // the name gave, and the rule speaks as it would without it.
+  const slugNumber: SlugNumber | null =
+    slug !== null && !slug.escaped && (declared === null || declaredId === stem) ? { name: slug.name, from: slug.from } : null;
   const unrealDate = reading?.kind === 'dated' && !reading.real ? { name: stem, date: reading.date } : null;
 
   return { id, family, number, aliases: [...aliases], slugNumber, unrealDate };

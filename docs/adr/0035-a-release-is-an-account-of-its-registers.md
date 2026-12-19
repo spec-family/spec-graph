@@ -133,13 +133,21 @@ than explained as "another table", which would let a register with a
 mistyped header pass as that. A pipe table in a fence or a comment in a
 register is uncounted too, and the remedy is to move it out of the register:
 the reader over-includes, which fails closed, and falls only on files a
-project has named as registers. The lines of an unread register are its
-`unread` entry's and give no `uncounted` line.
+project has named as registers. So is a block that continues a table with
+no blank line: an ATX heading or a fence opener right under a table ends it
+on GitHub, and the reader reads on to a blank line. The remedy is one edit,
+a blank line above it, and the finding's hint names that edit. The lines
+of an unread register are its `unread` entry's and give no `uncounted`
+line.
 
 Each uncounted line carries a cause for its message: the reason the
 extractor skipped the row (`empty`, `anchor-only`, `placeholder`,
 `punctuation`), `left-out` for a key another row or a log holds,
-`not-a-register-table`, `after-unclosed-comment`, or `not-counted`. The
+`not-a-register-table`, `heading-or-fence`, `after-unclosed-comment`, or
+`not-counted`. `heading-or-fence` is an ATX heading or a fence opener right
+under a table the extractor read, which ended that table on the line
+above: a fence's closing line, or a `#` line in a fenced pipe table, is
+under no table on GitHub, and its remedy is to move the fence out. The
 account never reads a cause to decide anything, so a way of losing a row
 that nobody has listed is still a line with nothing on it. Each line after
 an unclosed comment is a finding of its own: each is a row the release did

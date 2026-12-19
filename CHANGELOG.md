@@ -53,7 +53,9 @@ below that can is listed under Changed, with what to do.
   neither a register table's header or delimiter row nor a row the graph
   counts is a finding, at the line, saying what left it out. A pipe table
   in a fence or a comment in a register is counted as such lines: move it
-  out of the register.
+  out of the register. A heading or a fence opener right under a table,
+  which GitHub ends the table at, is such a line too, and its hint asks for
+  a blank line above it.
 - **The exit of a release run reads the account.** It is 1 where an error
   finding remains, as before, and also where a register is unread, a line
   uncounted, a target malformed or an open row reached, whatever the

@@ -156,7 +156,9 @@ A row can name the release it must be closed before, in its status cell:
     table nor a row the graph counts - a key cell that is only an anchor or
     a placeholder such as `TBD`, `?` or `-`, a key another row or a log
     already holds, a table after a `<!--` that never closes, a table under
-    a header that is not a register's, or a pipe table in a fence;
+    a header that is not a register's, a pipe table in a fence, or a
+    heading or a fence opener right under a table, which GitHub ends the
+    table at: its hint asks for a blank line above it;
   - **malformed**, `malformed-release-target`, and **blocking**,
     `unmet-release-target`, as above.
 - What is there is what `registers.files` matches with no ignore, no size
@@ -171,8 +173,9 @@ A row can name the release it must be closed before, in its status cell:
   comments or fences: a row of `|`, `-`, `:` and spaces under a line that
   is not blank opens a table, and every line after it to a blank line is a
   row of it. A pipe table in a fence or a comment in a register is counted
-  as rows nobody closed: move it out of the register. A register table with
-  no rows passes.
+  as rows nobody closed: move it out of the register. A heading or a fence
+  opener right under a table ends the table on GitHub but not here: put a
+  blank line above it. A register table with no rows passes.
 - Each list's rule is an error in a release run whatever `strict` and
   `severities` say, no baseline holds it and no log is exempt from it. A
   configuration, a baseline and a log can change what is reported, and

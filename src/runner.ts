@@ -566,7 +566,6 @@ function withUnmade(sources: readonly Source[], extracted: readonly ExtractedDoc
   const unmade = new Set(
     sources
       .map((source) => source.path)
-      // mutation-equivalent next-line ConditionalExpression `'path' in entry` -> `true`: only a pattern that matches no file has no path, and no source's path is undefined.
       .filter((path) => check.isRegister(path) && !made.has(path) && !(given ?? []).some((entry) => 'path' in entry && entry.path === path)),
   );
   return [...(given ?? []), ...[...unmade].map((path): UnreadRegister => ({ reason: 'no-document', path }))];

@@ -18,7 +18,7 @@ import type { SpecGraph } from './graph.js';
 import type { ProjectRule } from './project-rules.js';
 import { MAX_FILE_SIZE } from './glob.js';
 import { formatRef } from './source.js';
-import { decisionUrl, DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_DESCRIPTIONS, RULE_IDS } from './rules.js';
+import { decisionUrl, DEFAULT_SEVERITIES, RULE_DECISIONS, RULE_DESCRIPTIONS, RULE_IDS, size } from './rules.js';
 import { useAscii, useColor } from './vendor/spec-core/color/index.js';
 import { findingText, githubCommand, gitlabIssues, type GitlabSeverity, type Level } from './vendor/spec-core/report/index.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
@@ -377,12 +377,6 @@ function unreadNotice(count: number): string {
  * anywhere, and a link to it was told to widen a pattern that already
  * reached it. Under `--verbose` the problems above name the first kind.
  */
-/** A size as a person reads it: whole mebibytes as such, anything else in bytes. */
-function size(bytes: number): string {
-  const mebibytes = bytes / (1024 * 1024);
-  return Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${bytes} bytes`;
-}
-
 /**
  * The parse problems a report a person reads lists under `--verbose`.
  *

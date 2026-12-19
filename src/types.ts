@@ -619,6 +619,7 @@ export type RuleId =
   | 'mismatched-row-anchor'
   | 'malformed-release-target'
   | 'unmet-release-target'
+  | 'unread-register'
   | 'incomplete-protocol'
   | 'undated-result'
   | 'target-without-protocol'
@@ -727,3 +728,19 @@ export interface SkippedFile {
   readonly reason: 'size';
   readonly bytes: number;
 }
+
+/**
+ * A register `check --release` gates that the run made no document of
+ * (ADR-0032, amended 2026-12-19), with why: a `registers.files` pattern that
+ * matches no register - no file, or only files a `!` takes back - placed in
+ * the configuration file `config`; a file the run's
+ * patterns or an ignore leave out, with the directory the walk skips by
+ * default that it is under, if any; one over `limit`, the size a file is read
+ * up to; one the read failed on; and one the run read and made no document
+ * of, which `@spec-ignore` in it does.
+ */
+export type UnreadRegister =
+  | { readonly reason: 'no-file'; readonly pattern: string; readonly config: string }
+  | { readonly reason: 'left-out'; readonly path: string; readonly directory: string | null }
+  | { readonly reason: 'size'; readonly path: string; readonly limit: number }
+  | { readonly reason: 'unreadable' | 'no-document'; readonly path: string };

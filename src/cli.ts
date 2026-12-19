@@ -230,7 +230,8 @@ OPTIONS
   --max-warnings <n>      Fail when warnings exceed n (default: no limit)
   --release <x.y.z>       Gate a release: fail on each open row of a configured
                           register whose target, (before vX.Y.Z), is that
-                          release or an earlier one
+                          release or an earlier one, and on each configured
+                          register the run makes no document of
   --strict                Raise every warning to an error. An explicit --rule
                           still wins, so --strict --rule x=warn exempts x.
   --color / --no-color    Force colour on or off, whatever NO_COLOR, FORCE_COLOR
@@ -1317,6 +1318,10 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     gitRef: file.gitRef,
     registers: file.registers,
     release: options.release,
+    // A finding about a pattern goes in the file that names it, and the
+    // source of a section in package.json is `package.json#spec-graph`, a
+    // name for messages that no reporter can open as a file.
+    configFile: loaded.source?.split('#')[0],
     protocols: file.protocols,
     orientation: file.orientation,
     maxRelated: file.maxRelated,

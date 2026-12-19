@@ -141,6 +141,7 @@ follows `npx --no-install @spec-family/` at a prompt.
 | `mismatched-row-anchor` | warn | A row of a configured register whose key cell opens with an anchor that is not its key, which a link reaches the file by |
 | `malformed-release-target` | warn | A parenthesis in a configured register's status cell that opens with `before` and is not `(before vX.Y.Z)`, or a second target in one cell |
 | `unmet-release-target` | error | Under `check --release`, an open row of a configured register whose target is that release or an earlier one, or with none where `"untargeted": "major"` and the release is a major one |
+| `unread-register` | error | Under `check --release`, a `registers.files` pattern that matches no register, or a register the run makes no document of: left out by the patterns or an ignore, under a directory the walk skips by default, over the size a file is read up to, unreadable, or marked `@spec-ignore` |
 | `incomplete-protocol` | error | A measurement protocol that lacks a field the configuration asks of it |
 | `undated-result` | error | A measurement protocol whose result names no date and does not say none yet |
 | `target-without-protocol` | error | A claim whose label asks for a measurement and cites no protocol |

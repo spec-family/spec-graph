@@ -124,7 +124,8 @@ is left out of the graph, `duplicate-key` is the one word that says so, and
 with it lowered the release passed with the row's register at 0 open. A list
 of the rules the gate holds would miss the next one, so the rules are read
 from a classification of every rule. Review of that found a log does the
-same: `historyPatterns` exempted a register it named from all three.
+same: `historyPatterns` exempted a register it named from all three, and
+that the configuration could keep a register from being read at all.
 
 - **Every rule says whether its finding decides a release.** A finding
   decides one where it is the one word that a row of a configured register
@@ -170,17 +171,36 @@ same: `historyPatterns` exempted a register it named from all three.
   English, and would refuse a project whose closing word happens to read as
   open. A project that must hold its register's vocabulary fixed holds its
   configuration, as it holds any file its release depends on.
-- **Not covered yet: a register or a row the gate never reads.** The gate
-  answers from findings, so it cannot see what gives none. The
-  configuration can still keep a register from being read: `ignore` over
-  it, `patterns` that leave it out, a `registers.files` that matches no
-  file read. `--release` refuses only a configuration with no
-  `registers`. And a row can leave its table with no finding: a key cell
-  that is only an anchor or a placeholder such as `?` or `TBD`, a
-  register file marked `@spec-ignore`, a table after an unclosed `<!--`.
-  Each lets a release pass over a row nobody closed. Closing them is a
-  gate that answers from what was read against what was counted, rather
-  than from which rules fired, and is a design of its own.
+- **A register the run makes no document of is a finding (2026-12-19).**
+  The gate answers from findings, so it cannot see what gives none, and
+  the configuration could keep a register from being read: `ignore` over
+  it, `patterns` that leave it out, `@spec-ignore` on it, a
+  `registers.files` pattern that matches no file. So could the walk
+  itself: a register under `build/` or `vendor/`, which it skips by
+  default, was never read. Each let a release pass over every row in it.
+  The gate now counts the registers that are there less the ones read.
+  There is a second walk of `registers.files` with no ignore, no size
+  limit and no directory skipped but a version-control store, which holds
+  history and not the tree, joined with each register the run read,
+  whether or not it made a document of it. Each register there that the
+  run made no document of is `unread-register`, saying why, and so is
+  each pattern that matches no register. The walk follows no link, as the
+  CLI never does, so a register reached only through one is not there: a
+  pattern that names it alone matches no register, and a glob that
+  matches another register as well passes over it. The
+  rule decides a release, so the gate holds it like the rest, and only a
+  `--rule` typed for the run waives it: `off` or `warn` passes the
+  release over the register, which is a choice made in the release step
+  where it is seen, and `error` waives nothing. A refusal at exit 2 was
+  tried first and given up: it took the waiver away and set an unread
+  register apart from an unread row, which a fuller account of the
+  release will report as findings too.
+- **Not covered yet: a row the gate never reads.** A row can still leave a
+  register the run read with no finding: a key cell that is only an anchor
+  or a placeholder such as `?` or `TBD`, a table after an unclosed
+  `<!--`. Each lets a release pass over a row nobody closed. Closing them
+  is a gate that answers from what was read against what was counted,
+  rather than from which rules fired, and is a design of its own.
 
 ### Rejected
 

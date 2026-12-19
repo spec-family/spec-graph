@@ -11,6 +11,39 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Changed
+
+- **A register `check --release` gates and the run makes no document of
+  is an `unread-register` finding** (ADR-0032, amended 2026-12-19). The
+  gate answers from the rows the run read, so `"ignore": ["docs/**"]` over
+  the register, `"patterns"` that do not reach it, a `build/` or
+  `vendor/` above it, which the walk skips by default, `@spec-ignore` on
+  it, or a typo in `registers.files` made `check --release` exit 0 over
+  every row in it. A release run now walks `registers.files` again,
+  skipping no directory but `.git`, `.hg` and `.svn` and with no size
+  limit, and gives an error for each register there that the run made no
+  document of, at the register, saying why - left out by the patterns or
+  an ignore, under a directory skipped by default, over the size a file is
+  read up to, a read that failed, or `@spec-ignore` - and for each pattern
+  that matches no register, at the configuration file. The release gate
+  holds it as it holds `unmet-release-target`: whatever `strict`,
+  `severities` and a baseline say, only `--rule unread-register=warn` or
+  `=off` typed for the run lowers it. A link is not followed, so a
+  register reached only through one is not there: a pattern that names it
+  alone matches no register, and a glob that matches another register as
+  well, such as `docs/**/review.md`, passes over it. An ordinary `check`
+  is unchanged, and so is a release run that reads every register.
+  Upgrading: a release run fails where a register goes unread. Give it
+  back to the run (`--ignore "!build"`, a pattern that reaches it, no
+  `@spec-ignore`), correct `registers.files`, or pass
+  `--rule unread-register=off` in the release step. A pattern led by
+  `**`, such as `**/review.md`, now matches under `node_modules/` and
+  `vendor/` as well: keep a dependency's files out with
+  `!node_modules/**` in `registers.files`, not with the `--ignore` the
+  hint names, which has the run read them.
+
 ## 0.31.0
 
 The configuration no longer decides what `check --release` answers: the

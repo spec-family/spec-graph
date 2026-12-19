@@ -135,7 +135,6 @@ export function readTag(text: string, at: number): Tag | null {
   // has not closed is none. The bound is for a position that is wrong:
   // `charCodeAt(NaN)` reads the first character, so a reader that lost its
   // offset would read it forever.
-  // mutation-equivalent next-line ConditionalExpression `p < text.length` -> `true`: at the end the gap is the position itself, so the tag is none without the bound.
   // mutation-equivalent next-line EqualityOperator `p < text.length` -> `p <= text.length`: at the end the gap is the position itself, so the tag is none either way.
   while (p < text.length) {
     const gap = skipWhitespace(text, p);

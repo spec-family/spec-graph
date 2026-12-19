@@ -255,8 +255,15 @@ export function opensBlock(line: string): boolean {
   }
   const mark = line[at];
   if (indent > 3 || (mark !== '#' && mark !== '`' && mark !== '~')) return false;
-  let end = at + 1;
-  while (line[end] === mark) end += 1;
-  if (mark !== '#') return end - at >= 3;
-  return end - at <= 6 && (end === line.length || line[end] === ' ' || line[end] === '\t');
+  // The run is counted over the rest of the line, so it ends with the line
+  // even where `mark` is no character: a loop that compares past the end
+  // compares `undefined` with `undefined` forever.
+  let run = 0;
+  for (const char of line.slice(at)) {
+    if (char !== mark) break;
+    run += 1;
+  }
+  const end = at + run;
+  if (mark !== '#') return run >= 3;
+  return run <= 6 && (end === line.length || line[end] === ' ' || line[end] === '\t');
 }

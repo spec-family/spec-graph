@@ -241,10 +241,11 @@ function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: 
 /**
  * Whether a line opens a block GitHub ends a table at: an ATX heading, up to
  * three spaces, one to six `#` and then a space, a tab or the line's end; or
- * a fence, up to three spaces and three or more backticks or tildes. It reads
- * the line as the naive reader does, character by character and past its
- * block-quote markers. A marker takes one space after it with it, as
- * CommonMark's does, so the indentation counted is the quoted text's own.
+ * a fence, up to three spaces and three or more backticks or tildes, with no
+ * backtick after a backtick fence's run. It reads the line as the naive
+ * reader does, character by character and past its block-quote markers. A
+ * marker takes one space after it with it, as CommonMark's does, so the
+ * indentation counted is the quoted text's own.
  */
 export function opensBlock(line: string): boolean {
   let at = 0;
@@ -264,6 +265,15 @@ export function opensBlock(line: string): boolean {
     run += 1;
   }
   const end = at + run;
-  if (mark !== '#') return run >= 3;
-  return run <= 6 && (end === line.length || line[end] === ' ' || line[end] === '\t');
+  if (mark === '#') return run <= 6 && (end === line.length || line[end] === ' ' || line[end] === '\t');
+  if (run < 3) return false;
+  // A backtick fence's info string holds no backtick (CommonMark 0.31,
+  // 4.5), so such a line is text and GitHub keeps it a row of the table. A
+  // tilde fence's may hold anything.
+  if (mark === '`') {
+    for (const char of line.slice(end)) {
+      if (char === '`') return false;
+    }
+  }
+  return true;
 }

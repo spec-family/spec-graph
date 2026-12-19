@@ -39,9 +39,9 @@ const uncounted = (text: string): string[] => accountOf([{ path: 'review.md', te
 
 describe('a line that opens a block GitHub ends a table at', () => {
   it('is a heading or a fence opener, read past block-quote markers', () => {
-    const opens = ['#', '# Next', '#\tNext', '###### Next', '   ### Next', '```', '````md', '~~~', ' ~~~~ text', '> ## Next', '>    # Next', '> > # Next', '>## Next'];
+    const opens = ['#', '# Next', '#\tNext', '###### Next', '   ### Next', '```', '````md', '~~~', ' ~~~~ text', '> ## Next', '>    # Next', '> > # Next', '>## Next', '~~~ a`b', '~~~`', '> ```js'];
     expect(opens.filter((line) => !opensBlock(line))).toEqual([]);
-    const not = ['', '>', '> ', '#1 | a', '#######', '####### Next', '#x', '    # Next', '>     # Next', '``', ' ``', '~~', '...', '| a | b |', 'Signed off.'];
+    const not = ['', '>', '> ', '#1 | a', '#######', '####### Next', '#x', '    # Next', '>     # Next', '``', ' ``', '~~', '...', '| a | b |', 'Signed off.', '```a`b', '``` `', '```md`', '> ```a`b', '````` ```'];
     expect(not.filter((line) => opensBlock(line))).toEqual([]);
   });
 });

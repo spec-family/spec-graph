@@ -259,6 +259,41 @@ describe('a release run', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('fails on a row the release waits on whatever strict and the configuration say, and only a --rule for the run lowers it (ADR-0032, amended 2026-12-19)', async () => {
+    const { mkdir, rm, writeFile } = await import('node:fs/promises');
+    const root = `tests/fixtures/.tmp/release-unmet-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(root, { recursive: true });
+      const configure = (extra: object) =>
+        writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: { ...CONFIG, untargeted: 'major' }, ...extra }));
+      await writeFile(`${root}/review.md`, register('| `refund-limit` | Over. | decided (before v0.6.0) |', '| `refund-later` | Later. | proposed |'));
+      const reported = async (...argv: string[]): Promise<[number, string[]]> => {
+        let out = '';
+        const code = await main({ argv: [...argv, '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
+        return [code, JSON.parse(out).findings.map((d: { rule: string; severity: string }) => `${d.rule} ${d.severity}`)];
+      };
+
+      for (const severity of ['off', 'warn', 'info']) {
+        await configure({ severities: { 'unmet-release-target': severity } });
+        expect(await reported('check', '--release', '0.6.0')).toEqual([EXIT_FAILED, ['unmet-release-target error']]);
+        // The untargeted row blocks a major release, lowered or not.
+        expect(await reported('check', '--release', '1.0.0')).toEqual([EXIT_FAILED, ['unmet-release-target error', 'unmet-release-target error']]);
+        expect(await reported('check', '--release', '0.6.0', '--rule', 'unmet-release-target=warn')).toEqual([EXIT_OK, ['unmet-release-target warning']]);
+        expect(await reported('check', '--release', '0.6.0', '--rule', 'unmet-release-target=off')).toEqual([EXIT_OK, []]);
+        // An ordinary check never reports the rule, and a release before the
+        // target waits on nothing.
+        expect(await reported('check')).toEqual([EXIT_OK, []]);
+        expect(await reported('check', '--release', '0.5.0')).toEqual([EXIT_OK, []]);
+      }
+      await configure({ strict: true, severities: { 'unmet-release-target': 'warn' } });
+      expect(await reported('check', '--release', '0.6.0')).toEqual([EXIT_FAILED, ['unmet-release-target error']]);
+      expect(await reported('check', '--release', '0.6.0', '--rule', 'unmet-release-target=warn')).toEqual([EXIT_OK, ['unmet-release-target warning']]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('the open rows of a register', () => {

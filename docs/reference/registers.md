@@ -88,7 +88,13 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
   changed; `commit`, the commit that changed it, looked for in git
   ([commits](claims-and-evidence.md#commits-looked-for-in-git)). A row that lacks one is
   `incomplete-register-row`.
-- A key given to two rows is `duplicate-key`, at the second.
+- A key given to two rows is `duplicate-key`, at the second, which the
+  graph leaves out. Under `--release` it is an error whatever `strict` and
+  `severities` say: the row is not among the open ones, so no release
+  would wait on it. A register file whose own id another document has is
+  `duplicate-key` too, and fails a release though its rows are kept;
+  `--rule duplicate-key=off` in the release step lowers it, for rows as
+  well.
 - The rows still open, every status without `closes`, are counted per
   register in the report, listed under `--verbose`, and in JSON as
   `registers`.
@@ -124,8 +130,10 @@ A row can name the release it must be closed before, in its status cell:
   closed: the release it names cannot be read.
 - `spec-graph check --release 0.6.0` (or `v0.6.0`) gates a release: every
   open row whose target is that release or an earlier one, by semver, is
-  `unmet-release-target`, an error. An ordinary `check` never reports it,
-  and lists what each release still waits on instead:
+  `unmet-release-target`, an error whatever `strict` and `severities` say:
+  the configuration cannot switch the gate off. Only a `--rule` typed for
+  that run lowers it. An ordinary `check` never reports it, and lists what
+  each release still waits on instead:
 
   ```text
   i docs/review.md  before v0.6.0: 1 open - refund-limit
@@ -134,9 +142,18 @@ A row can name the release it must be closed before, in its status cell:
 - `"untargeted": "major"` in `registers` makes each open row with no target
   block the next major release, `X.0.0` with `X` at least 1. A 0.x release
   is never a major one. An ordinary `check` lists those rows too.
-- A `--release` run holds no baseline over either release finding: a
-  warning a plain `check` recorded is still reported there. The entry is
-  still spent, so `--ratchet` does not call it stale.
+- A `--release` run holds no baseline over a finding that decides it,
+  `unmet-release-target`, `malformed-release-target` or `duplicate-key`:
+  one a plain `check` recorded is still reported there. The entry is
+  still spent, so `--ratchet` does not call it stale. Nor does a log,
+  declared by `historyPatterns` or `@spec-history`, exempt one there: a
+  register declared a log, or a log holding a key a row is given later,
+  is held to the release.
+- The gate answers from findings, and does not yet see a register the
+  configuration keeps from being read (`ignore`, `patterns`, a
+  `registers.files` that matches no file read) or a row that leaves its
+  table with no finding (a key cell that is only an anchor or a placeholder,
+  `@spec-ignore`, an unclosed `<!--`).
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside
   `--record-baseline`.

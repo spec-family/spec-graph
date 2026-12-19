@@ -49,6 +49,7 @@ import {
   formatVersion,
   missingOf,
   registerRows,
+  RELEASE_RULES,
   releaseTargetOf,
   statusWord,
   type RegisterCheck,
@@ -280,6 +281,12 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   Object.assign(severities, options.severities ?? {});
   const maxRelated = options.maxRelated ?? DEFAULT_MAX_RELATED;
   const out: Diagnostic[] = [];
+  // A log is declared by `historyPatterns` or `@spec-history`, which is
+  // configuration, and in a release run the configuration cannot loosen the
+  // gate (ADR-0032, amended 2026-12-19). A finding that decides the release
+  // is exempt from nothing there, though its subject is a log: the register
+  // itself, or the first holder of a key a row was left out for.
+  const releasing = options.registers !== undefined && options.registers.release !== null;
 
   const emit = (rule: AnyRuleId, build: () => Built): void => {
     const severity = severities[rule];
@@ -289,7 +296,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
     // equivalent, and a test asserting otherwise would be asserting a fiction.
     if (severity === undefined || severity === 'off') return;
     const body = build();
-    if (exempt(graph, rule, body.nodes)) return;
+    if (!(releasing && RELEASE_RULES.has(rule)) && exempt(graph, rule, body.nodes)) return;
     // `target` ahead of the spread: a rule that names one overrides the default,
     // and the eight that have nothing to name say nothing.
     out.push({ rule, severity, target: null, ...body, related: body.related.slice(0, maxRelated) });

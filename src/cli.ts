@@ -1267,8 +1267,9 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
   }
   const patterns = typed.patterns.length > 0 ? typed.patterns : (file.patterns ?? DEFAULT_PATTERNS);
   // A release run sets its own between the configuration and the command line:
-  // strict and the file cannot leave a malformed target a warning there, and a
-  // `--rule` typed for the run can (ADR-0032, amended 2026-12-05).
+  // strict and the file cannot lower a finding that decides the release, and
+  // a `--rule` typed for the run can (ADR-0032, amended 2026-12-05 and
+  // 2026-12-19).
   const severityOverrides = { ...(file.severities ?? {}), ...(options.release === null ? {} : RELEASE_SEVERITIES), ...options.severities };
   const { severities, escalated } = resolveStrict(
     severityOverrides,

@@ -28,6 +28,41 @@ records.
   `id: pep-0008` names it by its file, and `id: PEP-0008` keeps the
   number.
 
+- **The configuration cannot lower or drop a finding that decides a
+  release** (ADR-0032, amended 2026-12-19). Every rule now says whether its
+  finding can change what `check --release` answers, and the rules that can
+  are read from that classification rather than listed by hand:
+  `unmet-release-target`, `malformed-release-target` and `duplicate-key`.
+  Under `check --release` each is an error whatever `strict` and the
+  configuration's `severities` say, no baseline holds one, and a log
+  declared by `historyPatterns` or `@spec-history` is exempt from none of
+  them. `"severities": { "unmet-release-target": "off" }` in
+  `.spec-graph.json`, or `warn` or `info`, made a release run exit 0 over a
+  row the release waited on. So did `duplicate-key` lowered over a second
+  row given a key, which the graph leaves out of the open rows, and a
+  `historyPatterns` that named the register, or a log holding a key a row
+  was given later. A `--rule <rule>=...` typed for the run still sets each,
+  and an ordinary `check` is unchanged. Not covered yet: a register the
+  configuration keeps from being read (`ignore`, `patterns`, a
+  `registers.files` that matches no file read) still gives a release run
+  over no row, and a key cell that is only an anchor or a placeholder such
+  as `?`, `@spec-ignore` on a register file and an unclosed `<!--` still
+  leave rows out with no finding.
+  Upgrading: `check --release` now fails where the configuration lowers
+  `unmet-release-target`, on each open row the release waits on; where it
+  lowers `duplicate-key`, on each key given to a second row; and where
+  `historyPatterns` or `@spec-history` made a log of the register, or of a
+  document that holds a key first. No baseline holds any of the three in a
+  release run any more: one held `duplicate-key` until now, and
+  `malformed-release-target` was forced already. Close or retarget those
+  rows and give each row a key of its own, or, to keep a rule lowered on
+  purpose, pass `--rule <rule>=warn` in the release step itself.
+  `duplicate-key` also names a register file whose own id another document
+  has, which hides no row: where the configuration lowered it, that now
+  fails a release too. Give the file an id of its own, or pass
+  `--rule duplicate-key=off` in the release step, which lowers it for rows
+  as well.
+
 ### Fixed
 
 - **A region left out for a duplicate id is called a region.** The parse

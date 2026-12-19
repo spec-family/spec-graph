@@ -61,7 +61,8 @@ fixed.**
   `v0.10.0` is after `v0.9.0`. An unknown status is open, as ADR-0027 counts
   it. Outside `--release` the rule never fires, so a decided row is never a
   failure on an ordinary run. `--rule unmet-release-target=warn` lowers it like
-  any rule.
+  any rule (amended 2026-12-19: a `--rule` typed for the run, and nothing in
+  the configuration, below).
 - **`--release` refuses what it cannot hold**, as a usage error, exit 2: a
   version that is not three numbers, a prerelease or build suffix, no
   `registers` in the configuration (a gate over nothing passes on nothing),
@@ -110,6 +111,77 @@ recorded in a baseline was forgiven in the release run too.
 - **Position**: a target counts anywhere in the status cell, after a link or
   other text as well as straight after the status word.
 
+*Amended 2026-12-19.* **The configuration cannot lower or drop a finding
+that decides a release.** A consumer's review of its own release step found that
+`"severities": { "unmet-release-target": "off" }` in `.spec-graph.json`, or
+`warn` or `info`, made `check --release` exit 0 over a row the release
+waited on: the amendment above forced only `malformed-release-target`, and
+the configuration's `severities` are read before the command line. A step
+that runs `check --release "$TAG"` on the tagged commit reads that commit's
+configuration, so a change to one file turned the gate into a pass. Review
+of that fix found a second rule by hand: a row given a key another row has
+is left out of the graph, `duplicate-key` is the one word that says so, and
+with it lowered the release passed with the row's register at 0 open. A list
+of the rules the gate holds would miss the next one, so the rules are read
+from a classification of every rule. Review of that found a log does the
+same: `historyPatterns` exempted a register it named from all three.
+
+- **Every rule says whether its finding decides a release.** A finding
+  decides one where it is the one word that a row of a configured register
+  is left out of what `registers[].open` counts, is held to another release
+  than its status cell writes, or is a row the release waits on: lowered,
+  it lets the release pass over a row nobody closed. `RELEASE_GATE` in
+  `src/registers.ts` names every rule, the type checker refuses a rule it
+  leaves out, and a test walks every rule id. The rules the gate holds are
+  read from it, as of this amendment:
+  - `unmet-release-target`, a row the release waits on;
+  - `malformed-release-target`, a target that does not read, so its row is
+    held to no release or to the first target that reads;
+  - `duplicate-key`, the second row given a key, left out of the open rows.
+- **Under `check --release`, each of them is an error** whatever `strict`
+  or the configuration's `severities` say, and no baseline holds one there,
+  as the amendment above held the first two. A `--rule <rule>=...` typed for
+  that run still sets it: the command line is the release step's own, and a
+  lowered gate there is written where the step is reviewed. An ordinary
+  `check` is unchanged.
+- **A log is exempt from none of them there.** ADR-0011 exempts a log from
+  what it owes, and `historyPatterns` and `@spec-history`, which declare
+  one, are the configuration's too. In a release run a finding that decides
+  it is reported whatever its subject: a register declared a log, or a log
+  that holds a key first, so that the row later given the key is left out.
+  Every other finding of a log is exempt there as in any run.
+- **`duplicate-key` is forced where it hides no row as well.** It also
+  names a register's own file whose id another document holds first, and
+  the file keeps its rows. The rule does not tell the two apart, so a
+  release run fails there too, closed rather than open; the step that must
+  pass such a file says `--rule duplicate-key=off`, which lowers it for
+  rows as well.
+- **The rest leave every row counted as its register writes it.** A row
+  whose status no word names is open and held to its target
+  (`unknown-register-status`); what a closed row lacks
+  (`incomplete-register-row`) leaves it closed, as its status word says; a
+  row left out for its key is `duplicate-key`'s and never `duplicate-id`'s,
+  and a register's own file left out for its id keeps its rows.
+- **What `closes` says is not second-guessed.** A configuration whose
+  `statuses` make a word such as `open` close a row passes that row in a
+  release run, as it does in an ordinary one. Which words close a row is the
+  register's vocabulary, which only the configuration states (ADR-0027); a
+  gate that refused a closing status by its spelling would be a guess at
+  English, and would refuse a project whose closing word happens to read as
+  open. A project that must hold its register's vocabulary fixed holds its
+  configuration, as it holds any file its release depends on.
+- **Not covered yet: a register or a row the gate never reads.** The gate
+  answers from findings, so it cannot see what gives none. The
+  configuration can still keep a register from being read: `ignore` over
+  it, `patterns` that leave it out, a `registers.files` that matches no
+  file read. `--release` refuses only a configuration with no
+  `registers`. And a row can leave its table with no finding: a key cell
+  that is only an anchor or a placeholder such as `?` or `TBD`, a
+  register file marked `@spec-ignore`, a table after an unclosed `<!--`.
+  Each lets a release pass over a row nobody closed. Closing them is a
+  gate that answers from what was read against what was counted, rather
+  than from which rules fired, and is a design of its own.
+
 ### Rejected
 
 - **A pattern in the configuration**, so that each project writes its own
@@ -121,6 +193,11 @@ recorded in a baseline was forgiven in the release run too.
 - **Reading the release from `package.json` or a tag**: the gate's version is
   the one the release is about to get, which only the caller knows. CI passes
   its tag.
+- **A list of the rules the configuration cannot lower** (2026-12-19):
+  `duplicate-key` was found by hand after `unmet-release-target`, and a
+  rule added later would be found the same way or not at all. A
+  classification the type checker holds for every rule asks the question
+  of each new one.
 
 ## Consequences
 

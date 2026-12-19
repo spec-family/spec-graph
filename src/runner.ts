@@ -628,7 +628,14 @@ function analyseExtracted(extracted: readonly ExtractedDocument[], options: Anal
   const registers = extracted
     .filter((entry) => entry.containerId === null && check.isRegister(entry.document.path))
     .map((entry) => ({ path: entry.document.path, scanned: entry.scanned }));
-  const account = releaseAccount({ registers, corpus, check, unread: options.unreadRegisters ?? [], waived: options.waived ?? [] });
+  const account = releaseAccount({
+    registers,
+    corpus,
+    check,
+    // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a caller that gives a register check gives the unread registers with it, analyseSources through withUnmade and the CLI from its walk.
+    unread: options.unreadRegisters ?? [],
+    waived: options.waived ?? [],
+  });
   const diagnostics = runRules(graph, corpus, { ...options, pathExists, unreadRegisters: account.unread, uncountedRows: account.uncounted });
   return { graph, corpus, diagnostics, account };
 }

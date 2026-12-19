@@ -298,6 +298,82 @@ describe('the uncounted leg', () => {
       { path: 'review.md', text: ['# Review', '', ...HEADER, '| `a` | Over. | done |', '## ADR-0007: Sharding', '', 'Status: Accepted', ''].join('\n') },
     ];
     expect(accountOf(sources).uncounted).toEqual([{ file: 'review.md', line: 6, role: 'body', cause: 'not-counted' }]);
+    // The heading's own collision leaves its region out, and nothing in it is checked.
+    const result = analyseSources(sources, { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
+    expect(result.diagnostics.filter((d) => d.rule === 'duplicate-id').map((d) => d.message)).toEqual([
+      '"ADR-0007" is already the id of a-plan.md:3:1, so this region is left out of the graph: nothing in it is checked',
+    ]);
+  });
+
+  it('says of each line no counted row explains why no release can gate it, and what to do', () => {
+    const text = [
+      '# Review',
+      '',
+      ...HEADER,
+      '|  | Lost. | open |',
+      '| <a id="x"></a> | Lost. | open |',
+      '| TBD | Lost. | open |',
+      '| ?! | Lost. | open |',
+      '| `a` | Over. | done |',
+      '| `a` | Again. | done |',
+      'Signed off.',
+      '',
+      '| a | b |',
+      '| - | - |',
+      '| c | d |',
+      '',
+      '<!--',
+      ...HEADER,
+      '| `b` | Over. | done |',
+      '',
+    ].join('\n');
+    const said = (severities: object): string[] =>
+      analyseSources([{ path: 'review.md', text }], { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!, severities })
+        .diagnostics.filter((d) => d.rule === 'uncounted-register-row')
+        .map((d) => `${d.at.span.start.line}-${d.at.span.end.line} ${d.target} [${d.nodes.join()}] ${d.message} | ${d.hint}`);
+    const line = (n: number, role: string, why: string, hint: string): string =>
+      `${n}-${n} review.md:${n} [] this ${role} in a register is no row the run counted, so no release can gate it: ${why} | ${hint}`;
+    const foreign = ["its table's header is not a register's", "give the table a register's header, or move it out of the register"] as const;
+    const hidden = ['a comment above it never closes, so nothing after the comment is read', 'close the comment with -->'] as const;
+    const leftOut = line(10, 'table row', "its key is already another's, so the row is left out", 'give the row a key of its own');
+    const rest = [
+      line(11, 'table row', 'nothing read it as a register row', "write it as a row of the register's table, or move it out of the register"),
+      line(13, 'table header', ...foreign),
+      line(14, "table's delimiter row", ...foreign),
+      line(15, 'table row', ...foreign),
+      line(18, 'table header', ...hidden),
+      line(19, "table's delimiter row", ...hidden),
+      line(20, 'table row', ...hidden),
+    ];
+    const keyless = [
+      line(5, 'table row', 'its key cell is empty', 'give the row its key'),
+      line(6, 'table row', 'its key cell holds an anchor and no key', 'write the key after the anchor, or as it'),
+      line(7, 'table row', 'its key cell holds a placeholder, which names no row', 'give the row its key'),
+      line(8, 'table row', 'its key cell holds no letter or digit', 'give the row a key with a letter or a digit in it'),
+    ];
+    expect(said({ 'duplicate-key': 'warn' })).toEqual([...keyless, leftOut, ...rest]);
+    // A duplicate-key at error claims its own line, and no other.
+    expect(said({})).toEqual([...keyless, ...rest]);
+  });
+
+  it('says a register-shaped table outside the registers holds ids, not keys', () => {
+    const notes = { path: 'notes.md', text: ['# Notes', '', ...HEADER, '| `a` | Over. | done |', '| `a` | Again. | done |', ''].join('\n') };
+    const result = analyseSources([notes, { path: 'review.md', text: CLOSED }], { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
+    expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file}:${d.at.span.start.line}`)).toEqual(['duplicate-id notes.md:6']);
+  });
+
+  it('says which directory the run could not list, apart from a register it could not read', () => {
+    const result = analyseSources([{ path: 'review.md', text: CLOSED }], {
+      registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
+      unreadRegisters: [
+        { reason: 'unreadable', path: 'docs/locked', listing: true },
+        { reason: 'unreadable', path: 'docs/x.md' },
+      ],
+    });
+    expect(result.diagnostics.map((d) => `${d.message} | ${d.hint}`)).toEqual([
+      'docs/locked is a directory a pattern of "registers.files" reaches into, and the run could not list it, so the release gates no register in it | let the run list it, or take it out of "registers.files"',
+      'docs/x.md is a register "registers.files" names, and the run could not read it, so the release gates none of its rows | let the run read it, or take it out of "registers.files"',
+    ]);
   });
 
   it('gives an unread register no line of its own, and lists a register with no register table as unread (L1)', () => {
@@ -307,7 +383,9 @@ describe('the uncounted leg', () => {
     expect(account.uncounted).toEqual([]);
     // The finding is the account's: a run told no unread register finds this one.
     const result = analyseSources(misspelt, { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
-    expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file} ${d.target}`)).toEqual(['unread-register review.md review.md']);
+    expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file} ${d.target} ${d.message} | ${d.hint}`)).toEqual([
+      'unread-register review.md review.md review.md is a register "registers.files" names, and the run found no register table in it: none has a key column and a status or relation column beside it, so the release gates none of its rows | give its table the header of a register, with a delimiter row under it, or take it out of "registers.files"',
+    ]);
     // A file that is no register is not accounted.
     expect(accountOf([{ path: 'notes.md', text: '| a |\n| - |\n| TBD |\n' }, { path: 'review.md', text: CLOSED }]).passed).toBe(true);
   });

@@ -1229,6 +1229,7 @@ function unreadRegisters(options: RuleOptions, emit: Emit): void {
     const [why, hint] = unreadBecause(entry);
     emit('unread-register', () => ({
       message:
+        // mutation-equivalent next-line ConditionalExpression `entry.reason === 'unreadable'` -> `true`: only an unreadable entry is ever a listing, and the type asks the reason before the flag.
         entry.reason === 'unreadable' && entry.listing === true
           ? `${path} is a directory a pattern of "registers.files" reaches into, and ${why}, so the release gates no register in it`
           : `${path} is a register "registers.files" names, and ${why}, so the release gates none of its rows`,

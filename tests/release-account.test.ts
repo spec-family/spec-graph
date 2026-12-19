@@ -10,7 +10,7 @@ import { createRegisterCheck, parseRelease } from '../src/registers.js';
 import { ACCOUNT_RULES, opensBlock, readTableLines, releaseAccount } from '../src/release-account.js';
 import { analyseSources } from '../src/runner.js';
 import { findSkippedRows } from '../src/sections.js';
-import type { RegistersConfig, ReleaseAccount, RuleId } from '../src/types.js';
+import type { RegistersConfig, ReleaseAccount, RuleId, UnreadRegister } from '../src/types.js';
 
 /**
  * A release as an account of its registers (ADR-0035): what is there less
@@ -443,6 +443,34 @@ describe('the uncounted leg', () => {
     ]);
     // A file that is no register is not accounted.
     expect(accountOf([{ path: 'notes.md', text: '| a |\n| - |\n| TBD |\n' }, { path: 'review.md', text: CLOSED }]).passed).toBe(true);
+  });
+
+  it('lists a register source it made no document of as unread, once, and no source that is no register (M1)', () => {
+    const ignored = `<!-- @spec-ignore -->\n\n${register('| `refund-limit` | Over. | open (before v0.6.0) |')}`;
+    const account = accountOf([{ path: 'review.md', text: ignored }]);
+    expect(account.unread).toEqual([{ reason: 'no-document', path: 'review.md' }]);
+    expect(account.passed).toBe(false);
+    const result = analyseSources([{ path: 'review.md', text: ignored }], { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
+    expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file} ${d.hint}`)).toEqual([
+      'unread-register review.md remove @spec-ignore from it, or take it out of "registers.files"',
+    ]);
+    // A register the caller already names unread is not named again; one it
+    // names for another path, or a pattern, leaves this one to be named.
+    const given = (unreadRegisters: readonly UnreadRegister[]): readonly UnreadRegister[] =>
+      analyseSources([{ path: 'review.md', text: ignored }], { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!, unreadRegisters }).account!.unread;
+    const pattern: UnreadRegister = { reason: 'no-file', pattern: 'docs/*.md', config: '.spec-graph.json' };
+    expect(given([pattern, { reason: 'unreadable', path: 'review.md' }])).toEqual([pattern, { reason: 'unreadable', path: 'review.md' }]);
+    expect(given([pattern])).toEqual([pattern, { reason: 'no-document', path: 'review.md' }]);
+    expect(given([{ reason: 'unreadable', path: 'docs/x.md' }])).toEqual([
+      { reason: 'unreadable', path: 'docs/x.md' },
+      { reason: 'no-document', path: 'review.md' },
+    ]);
+    // Given twice, it is one register.
+    expect(accountOf([{ path: 'review.md', text: ignored }, { path: 'review.md', text: ignored }]).unread).toEqual([{ reason: 'no-document', path: 'review.md' }]);
+    // A source that is no register, ignored or not, is not accounted; a register made a document of is read.
+    expect(accountOf([{ path: 'notes.md', text: ignored }, { path: 'review.md', text: CLOSED }])).toMatchObject({ unread: [], passed: true });
+    // With no registers configured there is no account, and the caller's list is not added to.
+    expect(analyseSources([{ path: 'review.md', text: ignored }]).account).toBeUndefined();
   });
 
   it('keeps the rows of a register whose own id another document holds, and says so (S2)', () => {

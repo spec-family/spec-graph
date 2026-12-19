@@ -547,7 +547,29 @@ interface Analysed {
  * a temporary directory to use spec-graph.
  */
 export function analyseSources(sources: readonly Source[], options: AnalyseSourcesOptions = {}): Analysed {
-  return analyseExtracted(extractSources(sources, options), options);
+  const extracted = extractSources(sources, options);
+  return analyseExtracted(extracted, { ...options, unreadRegisters: withUnmade(sources, extracted, options) });
+}
+
+/**
+ * The unread registers a caller gave, and each register source the run made
+ * no document of, which `@spec-ignore` in it does. The CLI's walk names such
+ * a register `no-document`; no walk runs here, and a register left out of
+ * the account passes every row in it (ADR-0035). One the caller already
+ * names is not named twice: one defect is one finding.
+ */
+function withUnmade(sources: readonly Source[], extracted: readonly ExtractedDocument[], options: AnalyseSourcesOptions): readonly UnreadRegister[] | undefined {
+  const check = options.registers;
+  const given = options.unreadRegisters;
+  if (check === undefined) return given;
+  const made = new Set(extracted.map((entry) => entry.document.path));
+  const unmade = new Set(
+    sources
+      .map((source) => source.path)
+      // mutation-equivalent next-line ConditionalExpression `'path' in entry` -> `true`: only a pattern that matches no file has no path, and no source's path is undefined.
+      .filter((path) => check.isRegister(path) && !made.has(path) && !(given ?? []).some((entry) => 'path' in entry && entry.path === path)),
+  );
+  return [...(given ?? []), ...[...unmade].map((path): UnreadRegister => ({ reason: 'no-document', path }))];
 }
 
 /** Reads each source into the specifications it holds, as the options say to read it. */

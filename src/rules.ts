@@ -251,7 +251,8 @@ export interface RuleOptions {
    * The account's `unread` leg: each configured register the run did not
    * read, and each pattern of `registers.files` that matches no file
    * (ADR-0035). A run handed its sources rather than walking for them has
-   * only the registers among them that hold no register table.
+   * only the registers among them it made no document of or that hold no
+   * register table.
    */
   readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
   /** The account's `uncounted` leg: each table line of a read register no counted row explains (ADR-0035). */

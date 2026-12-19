@@ -22,8 +22,9 @@ A release's account of its registers
 needs the walk for one of its parts. `analyse()`, given `registers`, returns
 it as `account`, whose `unread` list names each register `registers.files`
 matches that the run did not read. `analyseSources()` walks nothing, so its
-`unread` list names only a source it was given with no register table in
-it. A pattern that matches no register is placed at `configFile`,
+`unread` list names only a register source it was given and made no
+document of, as `@spec-ignore` in it has the run do, or found no register
+table in. A pattern that matches no register is placed at `configFile`,
 `.spec-graph.json` unless set: a caller that builds `registers` in code
 names the file they came from.
 

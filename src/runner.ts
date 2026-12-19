@@ -221,7 +221,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
 
   const registers = options.registers;
   const unlisted: string[] = [];
-  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a bare name in an ignore prunes directories of that name, which none holds a space in.
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a bare name in an ignore prunes directories of that name, which no repository has, as the walk's own default says.
   const ignore = options.ignore ?? [];
   const reach = [patterns, ...(options.orientation === undefined ? [] : [options.orientation.files])];
   const unreadRegisters =

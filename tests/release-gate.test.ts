@@ -375,6 +375,7 @@ describe('a register the release gates and the run makes no document of', () => 
       const warned: Checked = [EXIT_OK, [{ ...unread('docs/review.md', ...LEFT_OUT), severity: 'warning' }]];
       expect(await run(ignored, 'check')).toEqual(warned);
       expect(await run(ignored, 'check', 'notes/plan.md')).toEqual(warned);
+      expect(await run({ ...config, patterns: ['notes/*.md'] }, 'check')).toEqual(warned);
     });
   });
 

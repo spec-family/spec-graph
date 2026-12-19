@@ -1328,6 +1328,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     waived: options.release === null ? [] : ACCOUNT_RULES.filter((rule) => waives(options.severities[rule])),
     // What the configuration alone reads: a register it reaches that the
     // paths typed for this run leave out is one the run was not asked about.
+    // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a bare name in an ignore prunes directories of that name, which no repository has, as the walk's own default says.
     scope: { patterns: file.patterns ?? DEFAULT_PATTERNS, ignore: file.ignore ?? [] },
     // A finding about a pattern goes in the file that names it, and the
     // source of a section in package.json is `package.json#spec-graph`, a
@@ -1616,6 +1617,8 @@ const waives = (level: Severity | undefined): boolean => level !== undefined && 
 
 /** What a baseline never forgives in a release run (ADR-0032, ADR-0035). */
 function unforgiven(result: AnalysisResult): (diagnostic: Diagnostic) => boolean {
+  // mutation-equivalent next-line OptionalChaining `result.account?.uncounted` -> `result.account.uncounted`: a release run configures registers, or is refused before it reads, and a run that configures them always makes an account.
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a release run always has an account, so the default is never read.
   const lines = new Set((result.account?.uncounted ?? []).map((line) => `${line.file}:${line.line}`));
   return (diagnostic) =>
     RELEASE_RULES.has(diagnostic.rule) || (diagnostic.severity === 'error' && lines.has(`${diagnostic.at.file}:${diagnostic.at.span.start.line}`));

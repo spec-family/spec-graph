@@ -666,6 +666,9 @@ describe('a release run, end to end', () => {
       expect((await run('check', '--record-baseline', 'debt.json')).code).toBe(EXIT_OK);
       const [based, basedReport] = await json(...release, '--baseline', 'debt.json');
       expect([based, findings(basedReport)]).toEqual([EXIT_FAILED, ['duplicate-key error review.md:6']]);
+      // A warning there fails nothing, so the baseline forgives it as any.
+      const [eased, easedReport] = await json(...release, '--baseline', 'debt.json', '--rule', 'duplicate-key=warn');
+      expect([eased, findings(easedReport)]).toEqual([EXIT_FAILED, ['uncounted-register-row error review.md:6']]);
       // An ordinary check forgives it, as any.
       const [plain, plainReport] = await json('check', '--baseline', 'debt.json');
       expect([plain, findings(plainReport)]).toEqual([EXIT_OK, []]);

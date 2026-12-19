@@ -15,6 +15,19 @@ records.
 
 ### Changed
 
+- **A `slug:` that only repeats the file's name no longer silences
+  `slug-read-as-number`.** `peps/pep-0008.md` with `slug: pep-0008` took
+  `PEP-0008` as a number the file declared, and the rule said nothing,
+  though the same file with no front matter warns. A `slug:` is a URL
+  segment: where it repeats a name the number was read from, it says no
+  more than the name did, and the rule speaks as it does without it. The
+  id is unchanged. A `slug:` that is not the name, one that repeats a name
+  whose number came from the title, any other key of an id (`id:`,
+  `number:`, `adr:` and the rest) and a directive's `id` silence it as
+  before. Upgrading: such a file now warns, which fails a `--strict` run;
+  `id: pep-0008` names it by its file, and `id: PEP-0008` keeps the
+  number.
+
 - **The configuration cannot lower or drop a finding that decides a
   release** (ADR-0032, amended 2026-12-19). Every rule now says whether its
   finding can change what `check --release` answers, and the rules that can
@@ -49,6 +62,14 @@ records.
   fails a release too. Give the file an id of its own, or pass
   `--rule duplicate-key=off` in the release step, which lowers it for rows
   as well.
+
+### Fixed
+
+- **A region left out for a duplicate id is called a region.** The parse
+  problem that names it, which `--verbose` lists where `duplicate-id` is
+  off or silenced and the JSON's `problems` always keep, said "this file is
+  left out of the graph" for a region too. It says "this region" now, as the
+  finding already did.
 
 ## 0.30.0
 

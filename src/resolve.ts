@@ -211,12 +211,13 @@ export function resolveCorpus(
   for (const entry of extracted) {
     const existing = nodes.get(entry.document.id);
     if (existing && existing.kind === 'document') {
+      const file = entry.containerId === null;
       problems.push({
-        message: `duplicate document id "${entry.document.id}", already declared by ${existing.path}, so this file is left out of the graph: nothing in it is checked`,
+        message: `duplicate document id "${entry.document.id}", already declared by ${existing.path}, so this ${file ? 'file' : 'region'} is left out of the graph: nothing in it is checked`,
         at: entry.document.at,
         leftOut: true,
       });
-      duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file: entry.containerId === null });
+      duplicates.push({ id: entry.document.id, at: entry.document.at, first: existing.at, file });
       leftOut.push(entry);
       continue;
     }

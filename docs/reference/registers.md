@@ -149,14 +149,15 @@ A row can name the release it must be closed before, in its status cell:
   declared by `historyPatterns` or `@spec-history`, exempt one there: a
   register declared a log, or a log holding a key a row is given later,
   is held to the release.
-- The gate answers from findings, and does not yet see a register the
-  configuration keeps from being read (`ignore`, `patterns`, a
-  `registers.files` that matches no file read) or a row that leaves its
-  table with no finding (a key cell that is only an anchor or a placeholder,
-  `@spec-ignore`, an unclosed `<!--`).
+- The gate answers from findings, and does not yet see a row that leaves
+  a register the run read with no finding (a key cell that is only an
+  anchor or a placeholder, an unclosed `<!--`).
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside
-  `--record-baseline`.
+  `--record-baseline`. So is a run that does not read a register it
+  gates, naming each `registers.files` pattern that matches no file and
+  each file one matches that the run left out: by the patterns or an
+  ignore, for its size, for a read that failed, or for `@spec-ignore`.
 - In JSON, an open row carries its `target`, each register its `targets`
   and, where `untargeted` is set, the keys of its untargeted rows, and a
   `--release` run its `release`. See

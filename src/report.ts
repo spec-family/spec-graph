@@ -378,7 +378,7 @@ function unreadNotice(count: number): string {
  * reached it. Under `--verbose` the problems above name the first kind.
  */
 /** A size as a person reads it: whole mebibytes as such, anything else in bytes. */
-function size(bytes: number): string {
+export function size(bytes: number): string {
   const mebibytes = bytes / (1024 * 1024);
   return Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${bytes} bytes`;
 }

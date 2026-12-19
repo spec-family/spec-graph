@@ -23,7 +23,7 @@ import { createRegisterCheck, formatVersion, summariseRegisters, type RegisterCh
 import { holdsToCommits, runRules, type Manifest, type OrientationCheck, type ProtocolCheck, type RuleOptions } from './rules.js';
 import { readHistory } from './git.js';
 import { dispositionOfStateWord, KNOWN_STATE_WORDS } from './state.js';
-import type { AnalysisSummary, AnyRuleId, ClaimsConfig, CommitCitation, Diagnostic, Disposition, OrientationConfig, ParseProblem, ProtocolsConfig, RegistersConfig, Severity, SkippedFile } from './types.js';
+import type { AnalysisSummary, AnyRuleId, ClaimsConfig, CommitCitation, Diagnostic, Disposition, OrientationConfig, ParseProblem, ProtocolsConfig, RegistersConfig, Severity, SkippedFile, UnreadRegister } from './types.js';
 
 /** Patterns used when the caller names none. */
 export const DEFAULT_PATTERNS: readonly string[] = Object.freeze([
@@ -118,6 +118,12 @@ export interface AnalysisResult {
   readonly skipped?: readonly SkippedFile[] | undefined;
   /** The size in bytes above which a file is not read. A run reading from disk always gives it. */
   readonly maxFileSize?: number | undefined;
+  /**
+   * Each register a release run gates and did not read, and each
+   * `registers.files` pattern that matches no file; absent where the run gates
+   * no release (ADR-0032, amended 2026-12-19).
+   */
+  readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
 }
 
 /** Reads, extracts, resolves, and checks a corpus of specifications. */
@@ -167,7 +173,21 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
   // git is run only where a checked document names a commit (ADR-0025).
   const history = commitsToCheck(extracted, checks).length > 0 ? await readHistory(root, options.gitRef ?? 'HEAD') : undefined;
 
-  return finish(
+  // The registers a release run gates are walked again with no ignore and no
+  // size limit, so a register the run left out is told apart from one that is
+  // not there.
+  const gated = options.release ? options.registers : undefined;
+  const unreadRegisters =
+    gated === undefined
+      ? undefined
+      : findUnreadRegisters(gated.files, await walkFiles({ root, patterns: gated.files, followSymlinks: options.followSymlinks, maxFileSize: Infinity }), {
+          walked: new Set(walked.map((file) => file.path)),
+          oversized,
+          read: new Set(sources.map((source) => source.path)),
+          extracted: new Set(extracted.map((entry) => entry.document.path)),
+        });
+
+  const result = finish(
     analyseExtracted(extracted, {
       ...checks,
       history,
@@ -197,6 +217,39 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
     [...oversized.values()].sort(byPath),
     maxFileSize,
   );
+  return { ...result, unreadRegisters };
+}
+
+/**
+ * The registers a release run gates and did not read (ADR-0032, amended
+ * 2026-12-19). The gate answers from the rows the run read, so a register the
+ * run left out passed every row in it, as a `registers.files` that names no
+ * file passed every release: an ignore over it, patterns that do not reach
+ * it, a file over `maxFileSize`, one the read failed on, `@spec-ignore` on
+ * it. `onDisk` is what `registers.files` matches with nothing left out; a
+ * file the run walked and read is unread only where extraction gave it no
+ * document, which only `@spec-ignore` does.
+ */
+function findUnreadRegisters(
+  files: readonly string[],
+  onDisk: readonly WalkedFile[],
+  run: { walked: ReadonlySet<string>; oversized: ReadonlyMap<string, WalkedFile>; read: ReadonlySet<string>; extracted: ReadonlySet<string> },
+): UnreadRegister[] {
+  const unmatched = files
+    .filter((pattern) => !isNegation(pattern))
+    .filter((pattern) => {
+      const matches = createGlobMatcher([pattern]);
+      return !onDisk.some((file) => matches(file.path));
+    })
+    .map((pattern): UnreadRegister => ({ pattern, reason: 'no-file' }));
+  const unread = onDisk.flatMap(({ path }): UnreadRegister[] => {
+    if (run.oversized.has(path)) return [{ path, reason: 'size' }];
+    if (!run.walked.has(path)) return [{ path, reason: 'left-out' }];
+    if (!run.read.has(path)) return [{ path, reason: 'unreadable' }];
+    if (!run.extracted.has(path)) return [{ path, reason: 'opted-out' }];
+    return [];
+  });
+  return [...unmatched, ...unread];
 }
 
 export interface Source {

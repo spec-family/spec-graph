@@ -727,3 +727,14 @@ export interface SkippedFile {
   readonly reason: 'size';
   readonly bytes: number;
 }
+
+/**
+ * A register `check --release` gates that the run did not read (ADR-0032,
+ * amended 2026-12-19): a `registers.files` pattern that matches no file, or a
+ * file one matches that the run left out, with why. `left-out` is the run's
+ * patterns or an ignore, `size` a file over `maxFileSize`, `unreadable` one
+ * the read failed on, and `opted-out` one marked `@spec-ignore`.
+ */
+export type UnreadRegister =
+  | { readonly pattern: string; readonly reason: 'no-file' }
+  | { readonly path: string; readonly reason: 'left-out' | 'size' | 'unreadable' | 'opted-out' };

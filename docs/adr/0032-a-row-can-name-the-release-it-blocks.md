@@ -124,7 +124,8 @@ is left out of the graph, `duplicate-key` is the one word that says so, and
 with it lowered the release passed with the row's register at 0 open. A list
 of the rules the gate holds would miss the next one, so the rules are read
 from a classification of every rule. Review of that found a log does the
-same: `historyPatterns` exempted a register it named from all three.
+same: `historyPatterns` exempted a register it named from all three, and
+that the configuration could keep a register from being read at all.
 
 - **Every rule says whether its finding decides a release.** A finding
   decides one where it is the one word that a row of a configured register
@@ -170,17 +171,24 @@ same: `historyPatterns` exempted a register it named from all three.
   English, and would refuse a project whose closing word happens to read as
   open. A project that must hold its register's vocabulary fixed holds its
   configuration, as it holds any file its release depends on.
-- **Not covered yet: a register or a row the gate never reads.** The gate
-  answers from findings, so it cannot see what gives none. The
-  configuration can still keep a register from being read: `ignore` over
-  it, `patterns` that leave it out, a `registers.files` that matches no
-  file read. `--release` refuses only a configuration with no
-  `registers`. And a row can leave its table with no finding: a key cell
-  that is only an anchor or a placeholder such as `?` or `TBD`, a
-  register file marked `@spec-ignore`, a table after an unclosed `<!--`.
-  Each lets a release pass over a row nobody closed. Closing them is a
-  gate that answers from what was read against what was counted, rather
-  than from which rules fired, and is a design of its own.
+- **A register the run does not read is refused (2026-12-19).** The gate
+  answers from findings, so it cannot see what gives none, and the
+  configuration could keep a register from being read: `ignore` over it,
+  `patterns` that leave it out, `@spec-ignore` on it, a `registers.files`
+  pattern that matches no file. Each let a release pass over every row in
+  it. A `--release` run now walks `registers.files` again with no ignore
+  and no size limit, and is exit 2, as one with no `registers` is, for
+  each pattern that matches no file and each file one matches that the run
+  did not read: left out by the patterns or an ignore, over the size a
+  file is read up to, a read that failed, or `@spec-ignore`. It is a
+  refusal and no finding, so no `--rule` waives it: the run reads the
+  register, or the configuration stops naming it.
+- **Not covered yet: a row the gate never reads.** A row can still leave a
+  register the run read with no finding: a key cell that is only an anchor
+  or a placeholder such as `?` or `TBD`, a table after an unclosed
+  `<!--`. Each lets a release pass over a row nobody closed. Closing them
+  is a gate that answers from what was read against what was counted,
+  rather than from which rules fired, and is a design of its own.
 
 ### Rejected
 

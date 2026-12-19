@@ -1,12 +1,13 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, rm, writeFile } from 'node:fs/promises';
 
 import { describe, expect, it } from 'vitest';
 
 import { formatBaseline } from '../src/baseline.js';
-import { EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
+import { EXIT_ERROR, EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
+import { MAX_FILE_SIZE } from '../src/glob.js';
 import { createRegisterCheck, parseRelease, RELEASE_GATE, RELEASE_RULES, RELEASE_SEVERITIES, type RegisterCheck } from '../src/registers.js';
 import { RULE_IDS } from '../src/rules.js';
-import { analyseSources } from '../src/runner.js';
+import { analyse, analyseSources } from '../src/runner.js';
 import type { RegistersConfig } from '../src/types.js';
 
 /**
@@ -131,4 +132,109 @@ describe('the release gate', () => {
       }
     });
   }
+});
+
+/**
+ * A register the release gates and the run does not read (ADR-0032, amended
+ * 2026-12-19): the gate answers from the rows the run read, so each way the
+ * configuration keeps a register unread is refused, as a configuration that
+ * names no register is.
+ */
+describe('a register the release gates and the run does not read', () => {
+  const OPEN = register('| `refund-limit` | Over. | decided (before v0.6.0) |');
+  const HEADING =
+    'spec-graph: --release gates the rows of the registers "registers.files" in .spec-graph.json names, and the run did not read every one: a gate over a register it does not read passes every row in it\n';
+  const HINT = '  read each of them, or take it out of "registers.files"\n';
+
+  /** A repository with a register at docs/review.md and a note beside it, run with this configuration and line. */
+  const inRepository = async (name: string, body: (run: (config: object, ...argv: string[]) => Promise<[number, string]>, root: string) => Promise<void>): Promise<void> => {
+    const root = `tests/fixtures/.tmp/release-gate-unread-${name}-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(`${root}/docs`, { recursive: true });
+      await mkdir(`${root}/notes`, { recursive: true });
+      await writeFile(`${root}/notes/plan.md`, '# Plan\n');
+      await writeFile(`${root}/docs/review.md`, OPEN);
+      await body(async (config, ...argv) => {
+        await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['**/*.md'], ...config }));
+        let said = '';
+        const code = await main({ argv: argv.length > 0 ? argv : ['check', '--release', '0.6.0'], cwd: `${process.cwd()}/${root}`, stdout: () => {}, stderr: (text) => (said += text), env: { NO_COLOR: '1' }, isTTY: false });
+        return [code, said];
+      }, root);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+  const registers = (...files: string[]): object => ({ registers: { ...CONFIG, files } });
+
+  it('fails the release on the register it reads, and passes one whose rows are closed', async () => {
+    await inRepository('read', async (run, root) => {
+      expect(await run(registers('docs/review.md'))).toEqual([EXIT_FAILED, '']);
+      // A `!` takes files back and names none, so it matches no file and is no refusal.
+      expect(await run(registers('docs/*.md', '!docs/draft.md'))).toEqual([EXIT_FAILED, '']);
+      await writeFile(`${root}/docs/review.md`, register('| `refund-limit` | Over. | done |'));
+      expect(await run(registers('docs/review.md'))).toEqual([EXIT_OK, '']);
+    });
+  });
+
+  it('is refused where an ignore or the patterns leave it out, whatever a --rule says, and an ordinary check is not', async () => {
+    await inRepository('left-out', async (run) => {
+      const leftOut = [EXIT_ERROR, `${HEADING}  docs/review.md: the patterns or an ignore leave it out\n${HINT}`];
+      expect(await run({ ...registers('docs/review.md'), ignore: ['docs/**'] })).toEqual(leftOut);
+      expect(await run({ ...registers('docs/review.md'), ignore: ['docs'] })).toEqual(leftOut);
+      expect(await run({ ...registers('docs/review.md'), patterns: ['notes/*.md'] })).toEqual(leftOut);
+      expect(await run(registers('docs/review.md'), 'check', '--release', '0.6.0', '--ignore', 'docs')).toEqual(leftOut);
+      expect(await run({ ...registers('docs/review.md'), ignore: ['docs/**'] }, 'check', '--release', '0.6.0', '--rule', 'unmet-release-target=off')).toEqual(leftOut);
+      // Without a release nothing is gated, and the register goes unread as any document an ignore covers.
+      expect(await run({ ...registers('docs/review.md'), ignore: ['docs/**'] }, 'check')).toEqual([EXIT_OK, '']);
+    });
+  });
+
+  it('names each pattern that matches no file, and each file a pattern matches that the run left out', async () => {
+    await inRepository('named', async (run, root) => {
+      await writeFile(`${root}/docs/old.md`, OPEN);
+      expect(await run({ ...registers('docs/*.md', 'docs/reveiw.md'), ignore: ['docs/old.md'] })).toEqual([
+        EXIT_ERROR,
+        `${HEADING}  "docs/reveiw.md" matches no file\n  docs/old.md: the patterns or an ignore leave it out\n${HINT}`,
+      ]);
+      expect(await run(registers('docs/reveiw.md'))).toEqual([EXIT_ERROR, `${HEADING}  "docs/reveiw.md" matches no file\n${HINT}`]);
+    });
+  });
+
+  it('is refused where the register is marked @spec-ignore', async () => {
+    await inRepository('opted-out', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, `<!-- @spec-ignore -->\n${OPEN}`);
+      expect(await run(registers('docs/review.md'))).toEqual([EXIT_ERROR, `${HEADING}  docs/review.md: it is marked @spec-ignore\n${HINT}`]);
+    });
+  });
+
+  it('is refused where the register is over the size a file is read up to', async () => {
+    await inRepository('size', async (run, root) => {
+      // Sparse where the file system allows: the walk reads its size and never its bytes.
+      const huge = await open(`${root}/docs/huge.md`, 'w');
+      await huge.truncate(MAX_FILE_SIZE + 1);
+      await huge.close();
+      expect(await run(registers('docs/*.md'))).toEqual([EXIT_ERROR, `${HEADING}  docs/huge.md: over 20 MiB, the size a file is read up to\n${HINT}`]);
+    });
+  });
+
+  // Windows reads a file whatever its mode says, and root reads every file.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is refused where the register could not be read', async () => {
+    await inRepository('unreadable', async (run, root) => {
+      await chmod(`${root}/docs/review.md`, 0o000);
+      expect(await run(registers('docs/review.md'))).toEqual([EXIT_ERROR, `${HEADING}  docs/review.md: it could not be read\n${HINT}`]);
+    });
+  });
+
+  it('is given by analyse() only where it gates a release', async () => {
+    await inRepository('api', async (_run, root) => {
+      const options = { root, ignore: ['docs/**'], registers: { ...CONFIG, files: ['docs/review.md', 'docs/nope.md'] } };
+      expect((await analyse(options)).unreadRegisters).toBeUndefined();
+      expect((await analyse({ ...options, release: parseRelease('0.6.0') })).unreadRegisters).toEqual([
+        { pattern: 'docs/nope.md', reason: 'no-file' },
+        { path: 'docs/review.md', reason: 'left-out' },
+      ]);
+      expect((await analyse({ ...options, ignore: [], release: parseRelease('0.6.0') })).unreadRegisters).toEqual([{ pattern: 'docs/nope.md', reason: 'no-file' }]);
+    });
+  });
 });

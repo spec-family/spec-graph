@@ -62,6 +62,21 @@ records.
   fails a release too. Give the file an id of its own, or pass
   `--rule duplicate-key=off` in the release step, which lowers it for rows
   as well.
+- **A release run that does not read a register it gates is refused**
+  (ADR-0032, amended 2026-12-19). The gate answers from the rows the run
+  read, so `"ignore": ["docs/**"]` over the register, `"patterns"` that
+  do not reach it, `@spec-ignore` on it, or a `registers.files` entry
+  with a typo in it made `check --release` exit 0 over every row in it.
+  The run is exit 2 now, as one whose configuration names no register is,
+  naming each `registers.files` pattern that matches no file and each file
+  one matches that the run did not read, with why: left out by the
+  patterns or an ignore, over the size a file is read up to, a read that
+  failed, or `@spec-ignore`. It is no finding, so no `--rule` waives it.
+  An ordinary `check` is unchanged, and so is a release run that reads
+  every register. In the API, `analyse()` gives the same list as
+  `unreadRegisters` where it gates a release. Upgrading: take the
+  register out of the ignore, reach it with `patterns`, drop the
+  `@spec-ignore`, or correct `registers.files`.
 
 ### Fixed
 

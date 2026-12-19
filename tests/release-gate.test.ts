@@ -343,6 +343,19 @@ describe('a register the release gates and the run makes no document of', () => 
       ]);
       // As the hint says, nested as deep as it is.
       expect(await run(registers('**/review.md', '!**/node_modules/**'))).toEqual([EXIT_OK, []]);
+      await mkdir(`${root}/vendor/kit`, { recursive: true });
+      await writeFile(`${root}/vendor/kit/review.md`, OPEN);
+      expect(await run(registers('**/review.md', '!**/node_modules/**'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'vendor/kit/review.md',
+            'the run leaves it out: it is under vendor/, a directory the walk skips by default',
+            'add "!**/vendor/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!vendor", or "!vendor" in "ignore"',
+          ),
+        ],
+      ]);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**'))).toEqual([EXIT_OK, []]);
     });
   });
 

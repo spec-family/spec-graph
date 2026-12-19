@@ -89,12 +89,11 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
   ([commits](claims-and-evidence.md#commits-looked-for-in-git)). A row that lacks one is
   `incomplete-register-row`.
 - A key given to two rows is `duplicate-key`, at the second, which the
-  graph leaves out. Under `--release` it is an error whatever `strict` and
-  `severities` say: the row is not among the open ones, so no release
-  would wait on it. A register file whose own id another document has is
-  `duplicate-key` too, and fails a release though its rows are kept;
-  `--rule duplicate-key=off` in the release step lowers it, for rows as
-  well.
+  graph leaves out. A release run counts that row as a line it read no row
+  on, whatever the rule's severity, so lowering the rule does not pass the
+  release over it (see [Release targets](#release-targets)). A register
+  file whose own id another document has keeps its rows, and is
+  `duplicate-id`, a warning, which no release waits on.
 - The rows still open, every status without `closes`, are counted per
   register in the report, listed under `--verbose`, and in JSON as
   `registers`.
@@ -142,37 +141,77 @@ A row can name the release it must be closed before, in its status cell:
 - `"untargeted": "major"` in `registers` makes each open row with no target
   block the next major release, `X.0.0` with `X` at least 1. A 0.x release
   is never a major one. An ordinary `check` lists those rows too.
-- Under `--release`, each register `registers.files` names that the run
-  makes no document of is `unread-register`, an error whatever `strict`
-  and `severities` say, at the register: left out by the patterns or an
-  ignore, under a directory the walk skips by default such as `build/`,
-  over the size a file is read up to, a read that failed, or
-  `@spec-ignore` on it. So is each pattern in it that matches no
-  register, at the configuration file. What is there is what
-  `registers.files` matches with no ignore, no size limit and no directory
-  skipped but `.git`, `.hg` and `.svn`, and each register the run read. A
-  link is not followed, so a register reached only through one is not
-  there: a pattern that names it alone matches no register, and a glob
-  that matches another register as well, such as `docs/**/review.md`,
-  passes over it. Only a `--rule` typed for that run lowers it, and an
-  ordinary `check` never reports it.
-- A `--release` run holds no baseline over a finding that decides it,
-  `unmet-release-target`, `malformed-release-target`, `duplicate-key` or
-  `unread-register`:
-  one a plain `check` recorded is still reported there. The entry is
-  still spent, so `--ratchet` does not call it stale. Nor does a log,
-  declared by `historyPatterns` or `@spec-history`, exempt one there: a
-  register declared a log, or a log holding a key a row is given later,
-  is held to the release.
-- The gate answers from findings, and does not yet see a row that leaves
-  a register the run read with no finding (a key cell that is only an
-  anchor or a placeholder, an unclosed `<!--`).
+- A release run answers from an account of its registers, not from which
+  rules fired ([ADR-0035](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0035-a-release-is-an-account-of-its-registers.md)).
+  It fails where any of four lists holds anything:
+  - **unread**, `unread-register`: a register `registers.files` names that
+    the run did not read, at the register, saying why - left out by the
+    patterns, an ignore or typed paths, under a directory the walk skips by
+    default such as `build/`, over the size a file is read up to, a read
+    or a directory listing that failed, `@spec-ignore` on it, or no table
+    in it with a register's header - and each pattern in it that matches no
+    register, at the configuration file;
+  - **uncounted**, `uncounted-register-row`: a table line in a register
+    the run read that is neither the header or delimiter row of a register
+    table nor a row the graph counts - a key cell that is only an anchor or
+    a placeholder such as `TBD`, `?` or `-`, a key another row or a log
+    already holds, a table after a `<!--` that never closes, a table under
+    a header that is not a register's, or a pipe table in a fence;
+  - **malformed**, `malformed-release-target`, and **blocking**,
+    `unmet-release-target`, as above.
+- What is there is what `registers.files` matches with no ignore, no size
+  limit and no directory skipped but `.git`, `.hg` and `.svn`, and each
+  register the run read. A link is not followed, so a register reached only
+  through one is not there: a pattern that names it alone matches no
+  register, and a glob that matches another register as well, such as
+  `docs/**/review.md`, passes over it. A pattern led by `**` reaches into
+  `node_modules/` and `vendor/`: keep a dependency's files out with
+  `!**/node_modules/**` and `!**/vendor/**` in `registers.files`.
+- A table line is read as a plain reader reads one, knowing nothing of
+  comments or fences: a row of `|`, `-`, `:` and spaces under a line that
+  is not blank opens a table, and every line after it to a blank line is a
+  row of it. A pipe table in a fence or a comment in a register is counted
+  as rows nobody closed: move it out of the register. A register table with
+  no rows passes.
+- Each list's rule is an error in a release run whatever `strict` and
+  `severities` say, no baseline holds it and no log is exempt from it. A
+  configuration, a baseline and a log can change what is reported, and
+  none of them the exit: the release fails while a list holds anything.
+  Only a `--rule` typed for that run waives a list, set to `off`, `warn`
+  or `info`; `error` waives nothing. The baseline entry a finding matches
+  is still spent, so `--ratchet` does not call it stale.
+- An ordinary `check` reports the first two lists as warnings, so a lost
+  row shows before the release, and does not fail on them. It measures
+  `unread` against the configuration's own patterns and ignore, not the
+  paths typed for the run: `check docs/one.md` says nothing of the other
+  registers.
 - `--release` is refused, exit 2, for a version that is not three numbers,
-  a prerelease, a run whose configuration names no register, and beside
-  `--record-baseline`.
-- In JSON, an open row carries its `target`, each register its `targets`
-  and, where `untargeted` is set, the keys of its untargeted rows, and a
-  `--release` run its `release`. See
+  a prerelease, a run whose configuration names no register or a
+  `registers.files` of negations alone, and beside `--record-baseline`.
+- In JSON, an open row carries its `target`, each register its `targets`,
+  its `rows` and, where `untargeted` is set, the keys of its untargeted
+  rows, a `--release` run its `release`, and every run that configures
+  registers an `account`:
+
+  ```json
+  "account": {
+    "unread": [{ "reason": "left-out", "path": "docs/build/review.md", "directory": "build" }],
+    "uncounted": [{ "file": "docs/review.md", "line": 14, "role": "body", "cause": "placeholder" }],
+    "malformed": [{ "file": "docs/review.md", "line": 9, "key": "R-3" }],
+    "blocking": [{ "file": "docs/review.md", "line": 7, "key": "R-1", "target": "0.6.0" }],
+    "waived": ["uncounted-register-row"],
+    "passed": false
+  }
+  ```
+
+  `waived` lists each rule a typed `--rule` waived, whether or not its
+  list held anything, and `passed` is true where every list is empty or
+  waived; in an ordinary `check` nothing is waived, and `passed` decides
+  nothing. A `blocking` row's `target` is `null` where `untargeted`
+  made the release wait on it. In a release run `ok` is `false` where the
+  account did not pass, and the text report adds a line such as
+  `release 0.6.0: every register read, 1 row uncounted, no open row reaches it`.
+  See
   [ADR-0032](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0032-a-row-can-name-the-release-it-blocks.md).
 
 Both forms need **two** signals, and that is deliberate: `## Q3 2026 Roadmap`

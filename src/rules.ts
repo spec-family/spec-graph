@@ -1244,14 +1244,17 @@ function unreadRegisters(options: RuleOptions, emit: Emit): void {
 /** Why a register was made no document of, and what has the run read it. */
 function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): readonly [string, string] {
   switch (entry.reason) {
-    case 'left-out':
+    case 'left-out': {
       if (entry.directory === null) return ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it'];
+      // A register under node_modules or vendor is a dependency's, and the
+      // project's own patterns take it out: giving the directory back reads
+      // every package in it.
+      const dependency = entry.directory === 'node_modules' || entry.directory === 'vendor';
       return [
         `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
-        // A register under node_modules is a dependency's, and the project's own
-        // patterns take it out; giving the directory back reads every package.
-        `${entry.directory === 'node_modules' ? 'add "!**/node_modules/**" to "registers.files" where it is not a register of yours, or ' : ''}give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
+        `${dependency ? `add "!**/${entry.directory}/**" to "registers.files" where it is not a register of yours, or ` : ''}give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
       ];
+    }
     case 'size':
       return [`it is over ${size(entry.limit)}, the size a file is read up to`, `split it into registers under ${size(entry.limit)}`];
     case 'unreadable':

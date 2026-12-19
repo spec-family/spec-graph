@@ -560,7 +560,7 @@ export function createWalkMatcher(patterns: readonly string[], ignore: readonly 
     const directories = path.split('/').slice(0, -1);
     return starts.some((base) => {
       const depth = base.length === 0 ? 0 : base.split('/').length;
-      if (depth > directories.length || directories.slice(0, depth).join('/') !== base) return false;
+      if (directories.slice(0, depth).join('/') !== base) return false;
       return directories.every((name, i) => i < depth || !pruned(name, directories.slice(0, i + 1).join('/')));
     });
   };
@@ -583,6 +583,7 @@ export function mayHoldBeneath(patterns: readonly string[], directory: string): 
       !entry.negated &&
       globWitness(
         [entry.glob, beneath],
+        // mutation-equivalent next-line MethodExpression `entries.slice(i + 1).filter((later) => later.negated)` -> `entries.slice(i + 1)`: a path a later pattern holds is one that pattern holds in turn, unless a negation after it takes it back, so a held path is found either way.
         entries.slice(i + 1).filter((later) => later.negated).map((later) => later.glob),
       ).kind !== 'none',
   );
@@ -604,8 +605,7 @@ export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
   // Anything carrying a separator or glob syntax is matched against the
   // repository-relative path, which is what `--ignore "docs/drafts/**"` means -
   // and treating that as a directory name silently excluded nothing at all.
-  // A mutant that defaults this to `['Stryker was here']` prunes directories of
-  // that name, which no repository has: equivalent, and left untested.
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a bare name in an ignore prunes directories of that name, which no repository has.
   const ignores = options.ignore ?? [];
   const { excluded, bases, startable, pruned } = walkScope(patterns, ignores);
   const out = new Map<string, WalkedFile>();

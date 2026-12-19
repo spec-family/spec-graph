@@ -457,6 +457,8 @@ describe('a row the extractor skips', () => {
       { line: 8, reason: 'placeholder' },
       { line: 9, reason: 'punctuation' },
     ]);
+    // A row short of the key column has no key cell, as an empty one has none.
+    expect(findSkippedRows(scanMarkdown('| Status | Key |\n| - | - |\n| open |\n| open | `a` |\n'))).toEqual([{ line: 3, reason: 'empty' }]);
     // A table that is no register's skips no row of it.
     expect(findSkippedRows(scanMarkdown('| Name | Value |\n| - | - |\n| TBD | x |\n'))).toEqual([]);
   });
@@ -473,6 +475,18 @@ describe('the matchers the account reads its scope by', () => {
     expect(createWalkMatcher(['build/review.md'], [])('build/review.md')).toBe(true);
     expect(createWalkMatcher(['build/**/*.md'], [])('build/a/review.md')).toBe(true);
     expect(createWalkMatcher(['build/**/*.md'], [])('build/dist/review.md')).toBe(false);
+    // Any start that holds the path reads it, and one an ignore names is no start.
+    expect(createWalkMatcher(['docs/**/*.md', 'notes/**/*.md'], [])('docs/review.md')).toBe(true);
+    expect(createWalkMatcher(['docs/**/*.md', 'notes/**/*.md'], ['docs'])('docs/review.md')).toBe(false);
+    expect(createWalkMatcher(['docs/a/**/*.md'], [])('docs/a/review.md')).toBe(true);
+    // A bare name leaves a directory of that name, never a file.
+    expect(createWalkMatcher(['**/*.md'], ['review.md'])('docs/review.md')).toBe(true);
+    // A glob in an ignore leaves each directory whose path it matches, and what
+    // is beneath it, though it matches no file there.
+    const docs = createWalkMatcher(['**/*.md'], ['doc?']);
+    expect(['docs/review.md', 'docs/drafts/review.md', 'notes/review.md'].map(docs)).toEqual([false, false, true]);
+    const drafts = createWalkMatcher(['**/*.md'], ['docs/draft?']);
+    expect(['docs/review.md', 'docs/drafts/review.md', 'docs/drafts/a/review.md'].map(drafts)).toEqual([true, false, false]);
   });
 
   it('asks whether a directory may hold a path the patterns name', () => {
@@ -699,10 +713,12 @@ describe('a release run, end to end', () => {
       });
       expect(report.registers.map(({ file, rows }) => [file, rows])).toEqual([['review.md', 2]]);
       expect((await run('check', '--release', '0.6.0')).out).toContain('release 0.6.0: every register read, 1 row uncounted, 1 target malformed, 1 open row reaches it\n');
-      expect((await run('check', '--release', '0.6.0', '--rule', 'uncounted-register-row=off')).out).toContain(
-        'release 0.6.0: every register read, 1 row uncounted, 1 target malformed, 1 open row reaches it (waived: uncounted-register-row)\n',
+      // The verdict follows a blank line.
+      expect((await run('check', '--release', '0.6.0', '--rule', 'uncounted-register-row=off', '--rule', 'unmet-release-target=warn')).out).toContain(
+        'release 0.6.0: every register read, 1 row uncounted, 1 target malformed, 1 open row reaches it (waived: uncounted-register-row, unmet-release-target)\n\n',
       );
-      expect((await run('check')).out).not.toMatch(/^release /m);
+      // An ordinary check has an account, and no release for its line.
+      expect((await run('check')).out).not.toContain('every register read');
       // Counted each in the plural, and nothing to say of what is not there.
       await writeFile(`${root}/.spec-graph.json`, configured({ registers: { ...CONFIG, files: ['review.md', 'one.md', 'two.md'] } }));
       await writeFile(`${root}/review.md`, register('| TBD | Lost. | open |', '| - | Lost. | open |', '| `a` | Over. | open (before v0.6.0) |', '| `b` | Over. | open (before v0.5.0) |', '| `c` | Over. | done (before 0.6) |', '| `d` | Over. | done (before 0.5) |'));

@@ -252,6 +252,7 @@ export function formatReport(result: AnalysisResult, options: ReporterOptions = 
     lines.push('');
   }
   const account = result.account;
+  // mutation-equivalent next-line ConditionalExpression `account !== undefined` -> `true`: a result names a release only where it configures registers, and every run that configures them makes an account.
   if (result.release !== undefined && account !== undefined) {
     lines.push(`${paint.dim(marks.info)} ${accountLine(result.release, account)}`, '');
   }

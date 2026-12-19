@@ -40,6 +40,8 @@ import type {
   Severity,
   SourceRef,
   SpecNode,
+  UncountedCause,
+  UncountedLine,
   UnreadRegister,
 } from './types.js';
 import { EDGE_TRAITS } from './types.js';
@@ -86,7 +88,8 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'mismatched-row-anchor': 'warn',
   'malformed-release-target': 'warn',
   'unmet-release-target': 'error',
-  'unread-register': 'error',
+  'unread-register': 'warn',
+  'uncounted-register-row': 'warn',
   'incomplete-protocol': 'error',
   'undated-result': 'error',
   'target-without-protocol': 'error',
@@ -123,7 +126,8 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'mismatched-row-anchor': 'a row of a configured register opens its key cell with an anchor that is not its key',
   'malformed-release-target': 'a row of a configured register opens a release target that does not read as (before vX.Y.Z)',
   'unmet-release-target': 'under check --release, an open row of a configured register must be closed before that release',
-  'unread-register': 'under check --release, a file registers.files matches is one the run makes a document of',
+  'unread-register': 'a file registers.files matches is one the run reads a register table in, and each pattern there matches a file',
+  'uncounted-register-row': 'each table line of a configured register is a register table\'s header or delimiter row, or a row the graph counts',
   'incomplete-protocol': 'a measurement protocol lacks a field the configuration asks of it',
   'undated-result': 'a measurement protocol gives a result that names no date and does not say none yet',
   'target-without-protocol': 'a claim whose label asks for a measurement cites no protocol',
@@ -169,7 +173,8 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'mismatched-row-anchor': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'malformed-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'unmet-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
-  'unread-register': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
+  'unread-register': 'docs/adr/0035-a-release-is-an-account-of-its-registers.md',
+  'uncounted-register-row': 'docs/adr/0035-a-release-is-an-account-of-its-registers.md',
   'incomplete-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'undated-result': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'target-without-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
@@ -243,11 +248,14 @@ export interface RuleOptions {
   /** The registers held to a status vocabulary (ADR-0027). */
   readonly registers?: RegisterCheck | undefined;
   /**
-   * Each register a `check --release` run gates and made no document of;
-   * absent where the run gates no release or was handed its sources rather
-   * than walking for them (ADR-0032, amended 2026-12-19).
+   * The account's `unread` leg: each configured register the run did not
+   * read, and each pattern of `registers.files` that matches no file
+   * (ADR-0035). A run handed its sources rather than walking for them has
+   * only the registers among them that hold no register table.
    */
   readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
+  /** The account's `uncounted` leg: each table line of a read register no counted row explains (ADR-0035). */
+  readonly uncountedRows?: readonly UncountedLine[] | undefined;
   /** The measurement protocols and the claims and figures held to them (ADR-0028). */
   readonly protocols?: ProtocolCheck | undefined;
   /** The documents that orient a reader, and where a bare file name is looked for (ADR-0029). */
@@ -329,6 +337,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   unknownCommits(corpus, options, emit);
   registerFindings(corpus, options, emit);
   unreadRegisters(options, emit);
+  uncountedRows(options, emit);
   protocolFindings(graph, corpus, options, emit);
   missingPaths(corpus, options, emit);
   missingImports(corpus, options, emit);
@@ -337,8 +346,15 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   selfReferences(graph, emit);
   projectFindings(graph, projectRules, emit);
 
-  return sortDiagnostics(out);
+  // One defect is one finding: a row left out for its key is said once, by
+  // `duplicate-key` where that is an error, and by its line where the rule
+  // was lowered. What is shown alone: the exit reads the account.
+  const keyed = new Set(out.filter((finding) => finding.rule === 'duplicate-key' && finding.severity === 'error').map(lineOf));
+  return sortDiagnostics(out.filter((finding) => finding.rule !== 'uncounted-register-row' || !keyed.has(lineOf(finding))));
 }
+
+/** A finding's file and line, as one key. */
+const lineOf = (finding: Diagnostic): string => `${finding.at.file}:${finding.at.span.start.line}`;
 
 /** What a rule returns: the finding, minus what `emit` knows better. */
 type Built = Omit<Diagnostic, 'rule' | 'severity' | 'target'> & { readonly target?: string };
@@ -602,11 +618,12 @@ function brokenReferences(corpus: ResolvedCorpus, emit: Emit): void {
  * has, and each kept whose id folds to the key of one kept before it, as
  * `setup-ci` does to `set-up-ci`. A row a configured register leaves out for
  * its key is `duplicate-key`'s, which names the register's fix: one defect,
- * one finding.
+ * one finding. The register's own file, or a heading's region in it, is this
+ * rule's: it hides no row (ADR-0035).
  */
 function duplicateIds(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit): void {
   for (const duplicate of corpus.duplicates) {
-    if (options.registers?.isRegister(duplicate.at.file) === true) continue;
+    if (duplicate.row === true && options.registers?.isRegister(duplicate.at.file) === true) continue;
     const what = duplicate.file === true ? 'file' : 'region';
     emit('duplicate-id', () => ({
       message: `"${duplicate.id}" is already the id of ${formatRef(duplicate.first)}, so this ${what} is left out of the graph: nothing in it is checked`,
@@ -1096,7 +1113,7 @@ function registerFindings(corpus: ResolvedCorpus, options: RuleOptions, emit: Em
   const check = options.registers;
   if (check === undefined) return;
   for (const duplicate of corpus.duplicates) {
-    if (!check.isRegister(duplicate.at.file)) continue;
+    if (duplicate.row !== true || !check.isRegister(duplicate.at.file)) continue;
     emit('duplicate-key', () => ({
       message: `"${duplicate.id}" is a key already, given at ${formatRef(duplicate.first)}`,
       at: duplicate.at,
@@ -1207,7 +1224,10 @@ function unreadRegisters(options: RuleOptions, emit: Emit): void {
     const { path } = entry;
     const [why, hint] = unreadBecause(entry);
     emit('unread-register', () => ({
-      message: `${path} is a register "registers.files" names, and ${why}, so the release gates none of its rows`,
+      message:
+        entry.reason === 'unreadable' && entry.listing === true
+          ? `${path} is a directory a pattern of "registers.files" reaches into, and ${why}, so the release gates no register in it`
+          : `${path} is a register "registers.files" names, and ${why}, so the release gates none of its rows`,
       at: firstLine(path),
       nodes: [],
       target: path,
@@ -1221,20 +1241,62 @@ function unreadRegisters(options: RuleOptions, emit: Emit): void {
 function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): readonly [string, string] {
   switch (entry.reason) {
     case 'left-out':
-      return entry.directory === null
-        ? ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it']
-        : [
-            `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
-            `give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
-          ];
+      if (entry.directory === null) return ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it'];
+      return [
+        `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
+        // A register under node_modules is a dependency's, and the project's own
+        // patterns take it out; giving the directory back reads every package.
+        `${entry.directory === 'node_modules' ? 'add "!**/node_modules/**" to "registers.files" where it is not a register of yours, or ' : ''}give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
+      ];
     case 'size':
       return [`it is over ${size(entry.limit)}, the size a file is read up to`, `split it into registers under ${size(entry.limit)}`];
     case 'unreadable':
-      return ['the run could not read it', 'let the run read it'];
+      return entry.listing === true ? ['the run could not list it', 'let the run list it'] : ['the run could not read it', 'let the run read it'];
     case 'no-document':
       return ['the run read it and made no document of it, as @spec-ignore in it does', 'remove @spec-ignore from it'];
+    case 'no-table':
+      return [
+        'the run found no register table in it: none has a key column and a status or relation column beside it',
+        'give its table the header of a register, with a delimiter row under it',
+      ];
   }
 }
+
+/**
+ * Each table line of a read register that no counted row explains, as the
+ * account found it (ADR-0035). The cause words the finding; the line is one
+ * for what explains it, not for what dropped it.
+ */
+function uncountedRows(options: RuleOptions, emit: Emit): void {
+  for (const line of options.uncountedRows ?? []) {
+    const [why, hint] = UNCOUNTED_BECAUSE[line.cause];
+    emit('uncounted-register-row', () => ({
+      message: `this ${LINE_ROLES[line.role]} in a register is no row the run counted, so no release can gate it: ${why}`,
+      at: { file: line.file, span: { start: { offset: 0, line: line.line, column: 1 }, end: { offset: 0, line: line.line, column: 1 } } },
+      nodes: [],
+      target: `${line.file}:${line.line}`,
+      related: [],
+      hint,
+    }));
+  }
+}
+
+const LINE_ROLES: Readonly<Record<UncountedLine['role'], string>> = {
+  header: 'table header',
+  delimiter: "table's delimiter row",
+  body: 'table row',
+};
+
+const UNCOUNTED_BECAUSE: Readonly<Record<UncountedCause, readonly [string, string]>> = {
+  empty: ['its key cell is empty', 'give the row its key'],
+  'anchor-only': ['its key cell holds an anchor and no key', 'write the key after the anchor, or as it'],
+  placeholder: ['its key cell holds a placeholder, which names no row', 'give the row its key'],
+  punctuation: ['its key cell holds no letter or digit', 'give the row a key with a letter or a digit in it'],
+  'left-out': ['its key is already another\'s, so the row is left out', 'give the row a key of its own'],
+  'not-a-register-table': ["its table's header is not a register's", "give the table a register's header, or move it out of the register"],
+  'after-unclosed-comment': ['a comment above it never closes, so nothing after the comment is read', 'close the comment with -->'],
+  'not-counted': ['nothing read it as a register row', "write it as a row of the register's table, or move it out of the register"],
+};
 
 /** A whole file, as a finding places it: at its first line. */
 const firstLine = (file: string): SourceRef => ({ file, span: { start: START, end: START } });

@@ -100,15 +100,14 @@ export function compareVersions(a: Version, b: Version): number {
 }
 
 /**
- * Whether each rule's finding can change what `check --release` answers
- * (ADR-0032, amended 2026-12-19): `true` where the finding is the one word
- * that a row of a configured register is left out of `registers[].open`, is
- * held to another release than its status cell writes, or is a row the
- * release waits on. Lowered, such a finding lets a release pass over a row
- * nobody closed, so the configuration cannot lower it there, no baseline
- * holds it and no log is exempt from it. Every rule is named, so a new one
- * cannot be added without saying which it is: `RELEASE_RULES` and
- * `RELEASE_SEVERITIES` are read from here.
+ * Whether each rule names a leg of a release's account (ADR-0035): `true`
+ * for the four rules whose findings are what the account holds - a register
+ * not read, a table line no counted row explains, a target that does not
+ * read, an open row the release reaches. The account decides the exit
+ * whatever is reported, and these findings say why, so the configuration
+ * cannot lower one there, no baseline holds it and no log is exempt from it.
+ * Every rule is named, so a new one cannot be added without saying which it
+ * is: `RELEASE_RULES` and `RELEASE_SEVERITIES` are read from here.
  */
 export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'ghost-handover': false,
@@ -116,8 +115,8 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'broken-reference': false,
   'reference-outside-corpus': false,
   'ambiguous-reference': false,
-  // A row left out for its id is `duplicate-key`'s, and a register's own
-  // file left out for its id keeps its rows.
+  // A register's own file left out for its id keeps its rows, and a row left
+  // out for its key is a line the account counts as uncounted.
   'duplicate-id': false,
   'slug-read-as-number': false,
   'circular-delegation': false,
@@ -130,11 +129,11 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'unevidenced-completion': false,
   'premature-completion': false,
   'unknown-commit': false,
-  // The second row given a key is left out of the graph, and so of the open
-  // rows: the release cannot wait on it. The rule also names a register's own
-  // file whose id another document holds, which hides no row, and fails a
-  // release there too: it cannot tell the two apart (ADR-0032).
-  'duplicate-key': true,
+  // The second row given a key is left out of the graph, and its line is
+  // `uncounted-register-row`'s in the account whoever holds the key first, so
+  // the release fails where the row is missing, not where this rule reaches
+  // (ADR-0035, which reverses ADR-0032's forcing of 2026-12-19).
+  'duplicate-key': false,
   // A status no word names is open, and its row is held to its target.
   'unknown-register-status': false,
   // What a closed row lacks: whether a row is closed is its status word's,
@@ -146,9 +145,12 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'malformed-release-target': true,
   // The open rows the release waits on.
   'unmet-release-target': true,
-  // A register the run made no document of, whose rows the release passed
-  // unread, as a gate over no register passes every release.
+  // A register the run did not read, whose rows the release passed unread,
+  // as a gate over no register passes every release.
   'unread-register': true,
+  // A table line of a read register that no counted row explains: a row the
+  // release would pass without reading.
+  'uncounted-register-row': true,
   'incomplete-protocol': false,
   'undated-result': false,
   'target-without-protocol': false,
@@ -161,18 +163,18 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
 const GATE_RULES = (Object.keys(RELEASE_GATE) as RuleId[]).filter((rule) => RELEASE_GATE[rule]);
 
 /**
- * The findings that decide a `check --release` run, which no baseline holds
- * there: a warning a plain check recorded must not let a tag pass
- * (ADR-0032, amended 2026-12-05 and 2026-12-19).
+ * The findings that say why a `check --release` run fails, which no
+ * baseline holds there: a warning a plain check recorded must not let a tag
+ * pass (ADR-0032, amended 2026-12-05; ADR-0035).
  */
 export const RELEASE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(GATE_RULES);
 
 /**
  * The severities a `check --release` run sets over strict and the
- * configuration: each finding that decides the run is an error there,
+ * configuration: each finding of a leg of the account is an error there,
  * whatever that file says, since the gate is the one step it must not loosen.
- * Only a `--rule` typed for that run says otherwise (ADR-0032, amended
- * 2026-12-05 and 2026-12-19).
+ * Only a `--rule` typed for that run says otherwise, and it waives the leg
+ * (ADR-0032, amended 2026-12-05; ADR-0035).
  */
 export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = Object.freeze(
   Object.fromEntries(GATE_RULES.map((rule): [RuleId, Severity] => [rule, 'error'])),
@@ -231,6 +233,8 @@ export function statusWord(rawStatus: string | null): string {
 /** A register's rows by status, and the ones still open, for the report and JSON. */
 export interface RegisterSummary {
   readonly file: string;
+  /** How many rows of the register the run counted: the rows of it the graph holds (ADR-0035). */
+  readonly rows: number;
   /** How many rows hold each status word, in the configuration's order, unknown words after. */
   readonly statuses: Readonly<Record<string, number>>;
   /** Each row whose status leaves it open, in the order the register writes them, with the release it must close before. */
@@ -259,11 +263,12 @@ export function registerRows(corpus: ResolvedCorpus, check: RegisterCheck): Docu
  * nothing says it was settled, and \`unknown-register-status\` says why.
  */
 export function summariseRegisters(corpus: ResolvedCorpus, check: RegisterCheck): RegisterSummary[] {
-  const byFile = new Map<string, { statuses: Record<string, number>; open: { row: OpenRow; target: Version | null }[] }>();
+  const byFile = new Map<string, { rows: number; statuses: Record<string, number>; open: { row: OpenRow; target: Version | null }[] }>();
   for (const row of registerRows(corpus, check)) {
     const file = row.at.file;
-    const entry = byFile.get(file) ?? { statuses: Object.fromEntries([...check.statuses.keys()].map((word) => [word, 0])), open: [] };
+    const entry = byFile.get(file) ?? { rows: 0, statuses: Object.fromEntries([...check.statuses.keys()].map((word) => [word, 0])), open: [] };
     byFile.set(file, entry);
+    entry.rows += 1;
     const word = statusWord(row.rawStatus);
     entry.statuses[word] = (entry.statuses[word] ?? 0) + 1;
     if (check.statuses.get(word)?.closes === true) continue;
@@ -281,6 +286,7 @@ export function summariseRegisters(corpus: ResolvedCorpus, check: RegisterCheck)
     }
     return {
       file,
+      rows: entry.rows,
       statuses: entry.statuses,
       open: entry.open.map(({ row }) => row),
       targets: [...targets.values()]

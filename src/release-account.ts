@@ -1,0 +1,231 @@
+/**
+ * A release as an account of its registers (ADR-0035).
+ *
+ * What is there less what was read, the table lines no counted row explains,
+ * and the counted rows whose target does not read or that the release
+ * reaches. Each leg is read from what the run holds, never from the findings,
+ * so nothing that lowers or hides a finding moves the answer: only a `--rule`
+ * typed for the run waives a leg, and the account says which.
+ *
+ * Pure: the walks that say what is there are the runner's, and this module
+ * reads only the text the run already read.
+ */
+
+import type { ScannedDocument } from './markdown.js';
+import { blocksRelease, formatVersion, registerRows, releaseTargetOf, statusWord, type RegisterCheck } from './registers.js';
+import type { ResolvedCorpus } from './resolve.js';
+import { findSkippedRows, isRegisterTable } from './sections.js';
+import type { AccountedRow, DocumentNode, ReleaseAccount, RuleId, UncountedCause, UncountedLine, UnreadRegister } from './types.js';
+import { splitLines } from './vendor/spec-core/text/index.js';
+
+/** What a table line is to the reader: a table's header, its delimiter row, or a line of its body. */
+export type LineRole = UncountedLine['role'];
+
+/** The rules whose findings say why a leg is not empty, leg by leg: a typed `--rule` lowering one waives its leg. */
+export const ACCOUNT_RULES = [
+  'unread-register',
+  'uncounted-register-row',
+  'malformed-release-target',
+  'unmet-release-target',
+] as const satisfies readonly RuleId[];
+
+/** A register file the run made a document of, with what the scanner read of its text. */
+export interface ReadRegister {
+  readonly path: string;
+  readonly scanned: ScannedDocument;
+}
+
+export interface AccountInput {
+  /** Every configured register the run made a document of. */
+  readonly registers: readonly ReadRegister[];
+  readonly corpus: ResolvedCorpus;
+  readonly check: RegisterCheck;
+  /** What the walks found there and the run did not make a document of. */
+  readonly unread: readonly UnreadRegister[];
+  /** The account's rules a `--rule` typed for a release run lowered. */
+  readonly waived: readonly RuleId[];
+}
+
+/**
+ * The account of a run's registers. A file the run made a document of with
+ * no register table in it is unread too (`no-table`): a register is a table,
+ * so one with none has lost its header or its delimiter row. Only a read
+ * register's lines are counted, so an unread file is one finding and never
+ * one a line besides.
+ */
+export function releaseAccount(input: AccountInput): ReleaseAccount {
+  const { check } = input;
+  const rows = registerRows(input.corpus, check);
+  const rowLines = linesByFile(rows.map((row) => row.at));
+  const leftOut = linesByFile(input.corpus.duplicates.filter((duplicate) => duplicate.row === true).map((duplicate) => duplicate.at));
+  const unread = [...input.unread];
+  const uncounted: UncountedLine[] = [];
+  for (const { path, scanned } of input.registers) {
+    if (!scanned.tables.some(isRegisterTable)) {
+      unread.push({ reason: 'no-table', path });
+      continue;
+    }
+    uncounted.push(...uncountedLines(path, scanned, rowLines.get(path) ?? NONE, leftOut.get(path) ?? NONE));
+  }
+  const malformed = rows.filter((row) => releaseTargetOf(row.rawStatus).malformed.length > 0).map(accounted);
+  const release = check.release;
+  const blocking =
+    release === null
+      ? []
+      : rows.flatMap((row) => {
+          const { target } = releaseTargetOf(row.rawStatus);
+          if (check.statuses.get(statusWord(row.rawStatus))?.closes === true || !blocksRelease(target, check, release)) return [];
+          return [{ ...accounted(row), target: target === null ? null : formatVersion(target) }];
+        });
+  const legs: Readonly<Record<(typeof ACCOUNT_RULES)[number], readonly unknown[]>> = {
+    'unread-register': unread,
+    'uncounted-register-row': uncounted,
+    'malformed-release-target': malformed,
+    'unmet-release-target': blocking,
+  };
+  const passed = ACCOUNT_RULES.every((rule) => legs[rule].length === 0 || input.waived.includes(rule));
+  return { unread, uncounted, malformed, blocking, waived: input.waived, passed };
+}
+
+const NONE: ReadonlySet<number> = new Set();
+
+const accounted = (row: DocumentNode): AccountedRow => ({ file: row.at.file, line: row.at.span.start.line, key: row.id });
+
+/** The lines each file holds a place on, by file. */
+function linesByFile(places: readonly { readonly file: string; readonly span: { readonly start: { readonly line: number } } }[]): Map<string, Set<number>> {
+  const byFile = new Map<string, Set<number>>();
+  for (const place of places) {
+    const lines = byFile.get(place.file) ?? new Set<number>();
+    byFile.set(place.file, lines);
+    lines.add(place.span.start.line);
+  }
+  return byFile;
+}
+
+/**
+ * The table lines of a read register that nothing the run counted explains.
+ * What explains a line is positive, and names no cause, so a way of losing a
+ * row nobody has listed yet still leaves a line with nothing on it:
+ *
+ * - a header line H, only a register table the extractor read whose header
+ *   is on H;
+ * - a delimiter line D, only such a table whose header is on D - 1;
+ * - a body line B, only a counted row of this file on B.
+ *
+ * Explaining a header or a delimiter by any table let a dropped row over
+ * `| --- |` pass as the header of a table that is not there.
+ */
+function uncountedLines(path: string, scanned: ScannedDocument, counted: ReadonlySet<number>, leftOut: ReadonlySet<number>): UncountedLine[] {
+  const heads = new Set(scanned.tables.filter(isRegisterTable).map((table) => table.line));
+  const cause = causes(scanned, leftOut);
+  const out: UncountedLine[] = [];
+  for (const [line, role] of tableLinesOf(scanned)) {
+    const explained = role === 'header' ? heads.has(line) : role === 'delimiter' ? heads.has(line - 1) : counted.has(line);
+    if (!explained) out.push({ file: path, line, role, cause: cause(line) });
+  }
+  return out;
+}
+
+/**
+ * The table lines of a register, by 1-based line: the naive reader's, with
+ * every row line of every table the extractor read made a body line too. The
+ * extractor reads past a comment or a fence the naive reader knows nothing
+ * of, and the union keeps the account from resting on the two agreeing.
+ * Body first: a line inside a table is a row of it on GitHub, whatever it
+ * looks like, so a body line is never a header or a delimiter.
+ */
+function tableLinesOf(scanned: ScannedDocument): Map<number, LineRole> {
+  const roles = readTableLines(scanned.text);
+  for (const table of scanned.tables) for (const row of table.rows) roles.set(row.line, 'body');
+  return new Map([...roles].sort(([a], [b]) => a - b));
+}
+
+/**
+ * Every line of a text the naive reader takes for a table's, by 1-based line.
+ *
+ * It reads the run's own text of the file, split as the extractor's line
+ * table splits it, so its numbers are the extractor's; it never reads the
+ * file a second time, which could find other text there than the run read.
+ * It knows nothing of comments, fences, HTML or directives, so it sees every
+ * table the extractor sees and some it does not, and it fails closed on
+ * those: a pipe table in a fence in a register file is a line no row
+ * explains, and the remedy is to move it out.
+ *
+ * A delimiter row, once leading whitespace and `>` markers are stripped, is
+ * `|`, `-`, `:` and whitespace alone, with a `|` and a `-`, under a line that
+ * is not blank: that line is its header. Every line after it, to the next
+ * blank line, is its body. Whitespace there is every character `trim`
+ * removes, as the extractor's table reader trims; a blank line holds only
+ * spaces and tabs, as CommonMark and the scanner read one, so a line of
+ * no-break spaces keeps a table going on GitHub and here.
+ */
+export function readTableLines(text: string): Map<number, LineRole> {
+  const lines = splitLines(text);
+  const roles = new Map<number, LineRole>();
+  let inBody = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    if (isBlank(line)) {
+      inBody = false;
+      continue;
+    }
+    if (inBody) {
+      roles.set(i + 1, 'body');
+      continue;
+    }
+    // Outside a body, the line above is not one: a body runs to a blank line.
+    if (i > 0 && isDelimiterRow(line) && !isBlank(lines[i - 1]!)) {
+      roles.set(i, 'header');
+      roles.set(i + 1, 'delimiter');
+      inBody = true;
+    }
+  }
+  return roles;
+}
+
+/** Whether a line is blank as CommonMark reads one: empty, or spaces and tabs alone. */
+function isBlank(line: string): boolean {
+  for (const c of line) if (c !== ' ' && c !== '\t') return false;
+  return true;
+}
+
+/** Whether a character is one `String.prototype.trim` removes. */
+const isSpace = (c: string): boolean => c.trim().length === 0;
+
+function isDelimiterRow(line: string): boolean {
+  let start = 0;
+  while (start < line.length && (line[start] === '>' || isSpace(line[start]!))) start += 1;
+  let pipe = false;
+  let dash = false;
+  for (const c of line.slice(start)) {
+    if (c === '|') pipe = true;
+    else if (c === '-') dash = true;
+    else if (c !== ':' && !isSpace(c)) return false;
+  }
+  return pipe && dash;
+}
+
+/**
+ * Why a line is uncounted, for its message and hint alone: the account never
+ * reads a cause. A register table's row that names nothing says why; then a
+ * row left out for its key; a line of a table whose header is no register's;
+ * a line from a comment that never closes on, which the extractor read as
+ * running to the end; and otherwise nothing read it as a row.
+ */
+function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: number) => UncountedCause {
+  const skipped = new Map(findSkippedRows(scanned).map((row) => [row.line, row.reason] as const));
+  const other = new Set<number>();
+  for (const table of scanned.tables) {
+    if (isRegisterTable(table)) continue;
+    other.add(table.line).add(table.line + 1);
+    for (const row of table.rows) other.add(row.line);
+  }
+  const unclosed = scanned.comments.find((comment) => !comment.closed)?.line ?? Infinity;
+  return (line) => {
+    const reason = skipped.get(line);
+    if (reason !== undefined) return reason;
+    if (leftOut.has(line)) return 'left-out';
+    if (other.has(line)) return 'not-a-register-table';
+    return line >= unclosed ? 'after-unclosed-comment' : 'not-counted';
+  };
+}

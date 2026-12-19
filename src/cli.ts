@@ -21,7 +21,7 @@ import {
   type Baseline,
   type StaleEntry,
 } from './baseline.js';
-import { discoverConfig, loadConfig, type SpecGraphConfig } from './config.js';
+import { discoverConfig, isNegation, loadConfig, type SpecGraphConfig } from './config.js';
 import {
   DiffInputError,
   diffExports,
@@ -61,7 +61,8 @@ import {
 import { foldDriveLetter, holdsBackslashInName, isAbsolutePath, joinPosix, toPosix } from './paths.js';
 import { formatRef } from './source.js';
 import { execute, parseQuery, QueryError, renderMatch, type Match, type QuerySpec } from './select.js';
-import { isProjectRule, severityNamed, type AnyRuleId, type RuleId, type Severity, type SpecNode } from './types.js';
+import { isProjectRule, severityNamed, type AnyRuleId, type Diagnostic, type RuleId, type Severity, type SpecNode } from './types.js';
+import { ACCOUNT_RULES } from './release-account.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
 
 export const EXIT_OK = 0;
@@ -228,10 +229,12 @@ OPTIONS
                           Repeatable.
   --max <n>               Show at most n findings (0 = no limit)
   --max-warnings <n>      Fail when warnings exceed n (default: no limit)
-  --release <x.y.z>       Gate a release: fail on each open row of a configured
-                          register whose target, (before vX.Y.Z), is that
-                          release or an earlier one, and on each configured
-                          register the run makes no document of
+  --release <x.y.z>       Gate a release on the account of the configured
+                          registers: fail on each open row whose target,
+                          (before vX.Y.Z), is that release or an earlier one,
+                          on each register the run does not read, and on each
+                          table line of one that is no row it counted. Only a
+                          --rule typed here lowers a part of it
   --strict                Raise every warning to an error. An explicit --rule
                           still wins, so --strict --rule x=warn exempts x.
   --color / --no-color    Force colour on or off, whatever NO_COLOR, FORCE_COLOR
@@ -1201,8 +1204,9 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
   }
   const file = loaded.config;
   // A gate over no register holds nothing, and would pass every release
-  // (ADR-0032).
-  if (options.release !== null && file.registers === undefined) {
+  // (ADR-0032). Patterns that only take files back name no register either
+  // (ADR-0035).
+  if (options.release !== null && (file.registers === undefined || file.registers.files.every(isNegation))) {
     const where = loaded.source === null ? 'no configuration was read' : `${loaded.source} configures none`;
     err(
       `spec-graph: --release gates the open rows of the registers a configuration names, and ${where}: a gate over no register passes every release\n  add "registers" to the configuration\n`,
@@ -1318,6 +1322,13 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     gitRef: file.gitRef,
     registers: file.registers,
     release: options.release,
+    // A part of the account is waived by a `--rule` typed for the release,
+    // where the release step can be seen to have chosen it: the configuration
+    // can lower the finding, and the account still counts it (ADR-0035).
+    waived: options.release === null ? [] : ACCOUNT_RULES.filter((rule) => waives(options.severities[rule])),
+    // What the configuration alone reads: a register it reaches that the
+    // paths typed for this run leave out is one the run was not asked about.
+    scope: { patterns: file.patterns ?? DEFAULT_PATTERNS, ignore: file.ignore ?? [] },
     // A finding about a pattern goes in the file that names it, and the
     // source of a section in package.json is `package.json#spec-graph`, a
     // name for messages that no reporter can open as a file.
@@ -1546,8 +1557,11 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
           result.graph,
           result.diagnostics,
           held.baseline,
-          // What a release waits on is never forgiven by a baseline (ADR-0032).
-          options.release === null ? undefined : (diagnostic) => RELEASE_RULES.has(diagnostic.rule),
+          // What a release waits on is never forgiven by a baseline (ADR-0032),
+          // nor is an error said in the place of a line the account holds: the
+          // line's own finding was dropped for it, and the run would fail with
+          // nothing on the page (ADR-0035).
+          options.release === null ? undefined : unforgiven(result),
         );
         reported = withDiagnostics(result, outcome.kept);
         note = {
@@ -1595,6 +1609,16 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
       return EXIT_OK;
     }
   }
+}
+
+/** Whether a severity typed for a rule lowers it out of a release's verdict. */
+const waives = (level: Severity | undefined): boolean => level !== undefined && level !== 'error';
+
+/** What a baseline never forgives in a release run (ADR-0032, ADR-0035). */
+function unforgiven(result: AnalysisResult): (diagnostic: Diagnostic) => boolean {
+  const lines = new Set((result.account?.uncounted ?? []).map((line) => `${line.file}:${line.line}`));
+  return (diagnostic) =>
+    RELEASE_RULES.has(diagnostic.rule) || (diagnostic.severity === 'error' && lines.has(`${diagnostic.at.file}:${diagnostic.at.span.start.line}`));
 }
 
 /* -------------------------------------------------------------------------- */

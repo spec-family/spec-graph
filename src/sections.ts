@@ -280,18 +280,9 @@ export function findTableRegions(scanned: ScannedDocument): SpecificationRegion[
     if (schema === null) continue;
 
     for (const row of table.rows) {
-      const idCell = row.cells[schema.id];
-      if (!idCell) continue;
-      // The anchor is markup and the key is what the cell shows, so a register
-      // reads the same with row anchors and without them.
-      const anchor = leadingAnchor(idCell.text);
-      const key = anchor === null ? idCell.text : anchor.rest.trim();
-      const id = flatten(key);
-      // A row is named by its id cell or not at all. An empty one, a
-      // placeholder, or punctuation alone - `?` for a row nobody has numbered
-      // yet - names nothing, and a region with no name fell back to the file's:
-      // the register then contained itself, and the row vanished.
-      if (!HAS_LETTER_OR_DIGIT.test(id) || EMPTY_CELL.test(id)) continue;
+      const read = readKey(row, schema);
+      if (read === null || read.skipped !== null) continue;
+      const { cell: idCell, anchor, key, id } = read;
 
       // `row.cells[null]` is undefined too, so the null checks on the optional
       // columns are for the type; and `statusText` is read only beside a cell.
@@ -347,6 +338,62 @@ export function findTableRegions(scanned: ScannedDocument): SpecificationRegion[
   }
 
   return out;
+}
+
+/** Why a register table's row names nothing (ADR-0035). */
+export type SkippedRowReason = 'empty' | 'anchor-only' | 'placeholder' | 'punctuation';
+
+/**
+ * The rows of a document's register tables that `findTableRegions` reads no
+ * specification from, with why: the words a release's account gives a row
+ * line no counted row explains (ADR-0035). Only the words: what the account
+ * decides it decides from what the run counted.
+ */
+export function findSkippedRows(scanned: ScannedDocument): { readonly line: number; readonly reason: SkippedRowReason }[] {
+  const out: { line: number; reason: SkippedRowReason }[] = [];
+  for (const table of scanned.tables) {
+    const schema = readSchema(table);
+    if (schema === null) continue;
+    for (const row of table.rows) {
+      const read = readKey(row, schema);
+      // A row with no cell under the key column holds no key, as an empty cell does.
+      const reason = read === null ? 'empty' : read.skipped;
+      if (reason !== null) out.push({ line: row.line, reason });
+    }
+  }
+  return out;
+}
+
+/**
+ * A register row's key cell and the id it names, or null where the row has
+ * no cell under the key column.
+ */
+function readKey(
+  row: TableRow,
+  schema: TableSchema,
+): { cell: TableCell; anchor: { readonly id: string; readonly rest: string } | null; key: string; id: string; skipped: SkippedRowReason | null } | null {
+  const cell = row.cells[schema.id];
+  if (cell === undefined) return null;
+  // The anchor is markup and the key is what the cell shows, so a register
+  // reads the same with row anchors and without them.
+  const anchor = leadingAnchor(cell.text);
+  const key = anchor === null ? cell.text : anchor.rest.trim();
+  const id = flatten(key);
+  return { cell, anchor, key, id, skipped: unnamed(id, anchor !== null) };
+}
+
+/**
+ * Why a key names nothing, or null where it names a row. A row is named by
+ * its id cell or not at all. An empty one, a placeholder, or punctuation
+ * alone - `?` for a row nobody has numbered yet - names nothing, and a region
+ * with no name fell back to the file's: the register then contained itself,
+ * and the row vanished.
+ */
+function unnamed(id: string, anchored: boolean): SkippedRowReason | null {
+  if (id.length === 0) return anchored ? 'anchor-only' : 'empty';
+  if (EMPTY_CELL.test(id)) return 'placeholder';
+  if (!HAS_LETTER_OR_DIGIT.test(id)) return 'punctuation';
+  return null;
 }
 
 /**

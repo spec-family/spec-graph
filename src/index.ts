@@ -200,6 +200,7 @@ export {
 
 export { isProjectRule, DISPOSITIONS, EDGE_KINDS, EDGE_TRAITS, OPENNESS_OF, PROJECT_RULE_PREFIX } from './types.js';
 export type {
+  AccountedRow,
   AnalysisSummary,
   AnyRuleId,
   ClaimsConfig,
@@ -222,6 +223,7 @@ export type {
   Receptivity,
   ProjectRuleId,
   RelatedLocation,
+  ReleaseAccount,
   RuleId,
   Severity,
   SourceRef,
@@ -229,4 +231,7 @@ export type {
   SpecNode,
   StateSignal,
   SuppressedRef,
+  UncountedCause,
+  UncountedLine,
+  UnreadRegister,
 } from './types.js';

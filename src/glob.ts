@@ -16,6 +16,7 @@ import { isAbsolutePath, joinPosix, toPosix } from './paths.js';
 import {
   compileGlob as compileFamilyGlob,
   GlobError,
+  globWitness,
   isGlobSyntax,
   parseGlob,
   parseGlobList,
@@ -79,6 +80,12 @@ export interface WalkOptions {
    * link back into a directory the walk is inside is never followed.
    */
   readonly followSymlinks?: boolean | undefined;
+  /**
+   * Told of each directory the walk meets and cannot list, by its
+   * repository-relative path, so a run that must account for what is there
+   * can say it could not look (ADR-0035).
+   */
+  readonly onUnlistable?: ((relative: string, error: unknown) => void) | undefined;
 }
 
 /**
@@ -441,24 +448,16 @@ export function pathsByName(root: string): Map<string, string[]> {
 }
 
 /**
- * Walks the tree and returns every file matching the patterns.
- *
- * Directories are pruned as early as possible: a repository with a 2 GB
- * `node_modules` should cost nothing to scan.
+ * What a walk over the patterns reads, asked without reading anything: the
+ * ignore entries that take a path out, the directories it starts at, whether
+ * it starts at one, and whether it leaves a directory it meets. `walkFiles`
+ * walks by it and `createWalkMatcher` answers by it, so a path the matcher
+ * says a walk reads is one the walk reads.
  */
-export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
-  const root = toPosix(options.root).replace(/\/+$/, '');
-  const patterns = pathList(options.patterns);
-  const maxSize = options.maxFileSize ?? MAX_FILE_SIZE;
-
-  // Ignores come in two shapes and both are documented. A bare name prunes any
-  // directory called that, at any depth, the way a `.gitignore` line does.
-  // Anything carrying a separator or glob syntax is matched against the
-  // repository-relative path, which is what `--ignore "docs/drafts/**"` means -
-  // and treating that as a directory name silently excluded nothing at all.
-  // A mutant that defaults this to `['Stryker was here']` prunes directories of
-  // that name, which no repository has: equivalent, and left untested.
-  const ignores = options.ignore ?? [];
+function walkScope(
+  patterns: GlobList,
+  ignores: readonly string[],
+): { excluded: (path: string) => boolean; bases: Set<string>; startable: (base: string) => boolean; pruned: (name: string, path: string) => boolean } {
   // The empty pattern is no directory's name, so it goes to the dialect, which
   // refuses it as it refuses an empty include: a pattern that names nothing is
   // a typo or an unset variable, and was an ignore that ignored nothing. So
@@ -506,6 +505,7 @@ export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
       ...PATH,
       literal: (path) => {
         literals.add(path);
+        // mutation-equivalent next-line StringLiteral `'either'` -> `""`: the glob is thrown away, so the reading it is told decides nothing
         return 'either';
       },
     });
@@ -540,6 +540,73 @@ export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
   // to a `!` before its name.
   const pruned = (name: string, path: string): boolean =>
     (named.get(name) ?? (skippedByDefault.has(name) && !literals.has(path))) || excluded(path);
+  return { excluded, bases, startable, pruned };
+}
+
+/**
+ * Whether a walk over the patterns, with these ignores, reads a file at a
+ * path, answered from the path alone (ADR-0035). A file the walk reads is one
+ * the patterns match and no ignore takes out, under a directory it starts at
+ * that it may start at, with no directory below that one it leaves. A link
+ * is read as the directory or file it stands in for: the answer is about
+ * names, and the walk that follows none is the CLI's.
+ */
+export function createWalkMatcher(patterns: readonly string[], ignore: readonly string[]): GlobMatcher {
+  const list = pathList(patterns);
+  const { excluded, bases, startable, pruned } = walkScope(list, ignore);
+  const starts = [...bases].filter(startable);
+  return (path: string): boolean => {
+    if (!list.match(path) || excluded(path)) return false;
+    const directories = path.split('/').slice(0, -1);
+    return starts.some((base) => {
+      const depth = base.length === 0 ? 0 : base.split('/').length;
+      if (depth > directories.length || directories.slice(0, depth).join('/') !== base) return false;
+      return directories.every((name, i) => i < depth || !pruned(name, directories.slice(0, i + 1).join('/')));
+    });
+  };
+}
+
+/**
+ * Whether some path beneath a directory is one the patterns hold: matched by
+ * a pattern and taken back by no `!` after it. Undecided is a yes, so a
+ * directory the walk could not list is held to what it may hold (ADR-0035).
+ */
+export function mayHoldBeneath(patterns: readonly string[], directory: string): boolean {
+  // A name with glob syntax in it would be read as a pattern: it is asked as held.
+  if (isGlob(directory)) return true;
+  const { entries } = pathList(patterns);
+  // A literal names the directory and everything beneath it.
+  const beneath = compileFamilyGlob(directory, PATH);
+  return entries.some(
+    (entry, i) =>
+      !entry.negated &&
+      globWitness(
+        [entry.glob, beneath],
+        entries.slice(i + 1).filter((later) => later.negated).map((later) => later.glob),
+      ).kind !== 'none',
+  );
+}
+
+/**
+ * Walks the tree and returns every file matching the patterns.
+ *
+ * Directories are pruned as early as possible: a repository with a 2 GB
+ * `node_modules` should cost nothing to scan.
+ */
+export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
+  const root = toPosix(options.root).replace(/\/+$/, '');
+  const patterns = pathList(options.patterns);
+  const maxSize = options.maxFileSize ?? MAX_FILE_SIZE;
+
+  // Ignores come in two shapes and both are documented. A bare name prunes any
+  // directory called that, at any depth, the way a `.gitignore` line does.
+  // Anything carrying a separator or glob syntax is matched against the
+  // repository-relative path, which is what `--ignore "docs/drafts/**"` means -
+  // and treating that as a directory name silently excluded nothing at all.
+  // A mutant that defaults this to `['Stryker was here']` prunes directories of
+  // that name, which no repository has: equivalent, and left untested.
+  const ignores = options.ignore ?? [];
+  const { excluded, bases, startable, pruned } = walkScope(patterns, ignores);
   const out = new Map<string, WalkedFile>();
   // Where two walks overlap, whichever reaches a directory first reads it and
   // the other stops there. Reading it twice would find the same files under
@@ -585,8 +652,9 @@ export async function walkFiles(options: WalkOptions): Promise<WalkedFile[]> {
     let entries;
     try {
       entries = await readdir(absolute, { withFileTypes: true });
-    } catch {
+    } catch (error) {
       // An unreadable directory is not a reason to fail the whole run.
+      options.onUnlistable?.(relative, error);
       return;
     }
 

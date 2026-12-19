@@ -12,7 +12,18 @@ import { readFile } from 'node:fs/promises';
 
 import { MANIFESTS, namesIn, type CommandKind } from './commands.js';
 import { extractSpecifications, type ExtractedDocument } from './extract.js';
-import { byPath, createGlobMatcher, createReferenceFilter, DEFAULT_IGNORED_DIRECTORIES, MAX_FILE_SIZE, pathsByName, walkFiles, type WalkedFile } from './glob.js';
+import {
+  byPath,
+  createGlobMatcher,
+  createReferenceFilter,
+  createWalkMatcher,
+  DEFAULT_IGNORED_DIRECTORIES,
+  MAX_FILE_SIZE,
+  mayHoldBeneath,
+  pathsByName,
+  walkFiles,
+  type WalkedFile,
+} from './glob.js';
 import { buildGraph, type SpecGraph } from './graph.js';
 import { isFamilyDirectory, isFamilyName } from './identity.js';
 import { CONFIG_FILES, isNegation, negationRefusal } from './config.js';
@@ -22,8 +33,25 @@ import type { ProjectRule } from './project-rules.js';
 import { createRegisterCheck, formatVersion, summariseRegisters, type RegisterCheck, type RegisterSummary, type Version } from './registers.js';
 import { holdsToCommits, runRules, type Manifest, type OrientationCheck, type ProtocolCheck, type RuleOptions } from './rules.js';
 import { readHistory } from './git.js';
+import { releaseAccount } from './release-account.js';
 import { dispositionOfStateWord, KNOWN_STATE_WORDS } from './state.js';
-import type { AnalysisSummary, AnyRuleId, ClaimsConfig, CommitCitation, Diagnostic, Disposition, OrientationConfig, ParseProblem, ProtocolsConfig, RegistersConfig, Severity, SkippedFile, UnreadRegister } from './types.js';
+import type {
+  AnalysisSummary,
+  AnyRuleId,
+  ClaimsConfig,
+  CommitCitation,
+  Diagnostic,
+  Disposition,
+  OrientationConfig,
+  ParseProblem,
+  ProtocolsConfig,
+  RegistersConfig,
+  ReleaseAccount,
+  RuleId,
+  Severity,
+  SkippedFile,
+  UnreadRegister,
+} from './types.js';
 
 /** Patterns used when the caller names none. */
 export const DEFAULT_PATTERNS: readonly string[] = Object.freeze([
@@ -91,6 +119,19 @@ export interface AnalyseOptions {
   /** The release `check --release` gates the registers' open rows on (ADR-0032). */
   readonly release?: Version | null | undefined;
   /**
+   * The account's rules a `--rule` typed for a release run lowered, which
+   * waive their legs (ADR-0035). The configuration waives none.
+   */
+  readonly waived?: readonly RuleId[] | undefined;
+  /**
+   * What the configuration alone would have the run read, where the run was
+   * given other patterns, as `check docs/one.md` is: `patterns` and
+   * `ignore` unless set. Outside a release, a register this scope reaches
+   * and the run did not is one the run was not asked about, and the account
+   * says nothing of it (ADR-0035).
+   */
+  readonly scope?: { readonly patterns: readonly string[]; readonly ignore: readonly string[] } | undefined;
+  /**
    * The file the configuration was read from, where a finding about a pattern
    * it names is placed; the first name the CLI looks for unless set.
    */
@@ -113,12 +154,18 @@ export interface AnalysisResult {
   readonly problems: readonly ParseProblem[];
   readonly files: readonly string[];
   readonly summary: AnalysisSummary;
-  /** True when nothing at error severity was found. */
+  /** True when nothing at error severity was found and, under `--release`, the account passed (ADR-0035). */
   readonly ok: boolean;
   /** Each configured register's rows by status, and the open ones; absent where none is configured (ADR-0027). */
   readonly registers?: readonly RegisterSummary[] | undefined;
   /** The release a `check --release` run gated, as `1.2.0` (ADR-0032). */
   readonly release?: string | undefined;
+  /**
+   * The account of the configured registers, on every run that configures
+   * them; under `--release` it decides the verdict with the findings
+   * (ADR-0035).
+   */
+  readonly account?: ReleaseAccount | undefined;
   /** Each file the patterns name that was not read, with why: over `maxFileSize`. A run reading from disk always gives it. */
   readonly skipped?: readonly SkippedFile[] | undefined;
   /** The size in bytes above which a file is not read. A run reading from disk always gives it. */
@@ -172,11 +219,28 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
   // git is run only where a checked document names a commit (ADR-0025).
   const history = commitsToCheck(extracted, checks).length > 0 ? await readHistory(root, options.gitRef ?? 'HEAD') : undefined;
 
-  const gated = options.release ? options.registers : undefined;
+  const registers = options.registers;
+  const unlisted: string[] = [];
+  const onDisk =
+    registers === undefined
+      ? []
+      : await walkFiles({
+          root,
+          patterns: registers.files,
+          ignore: GIVEN_BACK,
+          maxFileSize: Infinity,
+          // A name a pattern gives may be a file's, which a walk reads as a
+          // directory and cannot list: it is no directory that holds a register.
+          onUnlistable: (directory, error) => {
+            if (codeOf(error) !== 'ENOTDIR') unlisted.push(directory);
+          },
+        });
+  const ignore = options.ignore ?? [];
+  const reach = [patterns, ...(options.orientation === undefined ? [] : [options.orientation.files])];
   const unreadRegisters =
-    gated === undefined
+    registers === undefined
       ? undefined
-      : findUnreadRegisters(gated.files, await walkFiles({ root, patterns: gated.files, ignore: GIVEN_BACK, maxFileSize: Infinity }), {
+      : findUnreadRegisters(registers.files, onDisk, {
           walked: new Set(walked.map((file) => file.path)),
           oversized,
           read: new Set(sources.map((source) => source.path)),
@@ -184,12 +248,19 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
           isRegister: checks.registers!.isRegister,
           config: options.configFile ?? CONFIG_FILES[0]!,
           limit: maxFileSize,
-        });
+          // A directory the walk skips by default is named where giving it
+          // back has the run read the file: not where the run's patterns miss
+          // the file, or an ignore of the run's own takes it out (ADR-0035).
+          givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
+        })
+          .concat(unlisted.filter((directory) => mayHoldBeneath(registers.files, directory)).map((path): UnreadRegister => ({ reason: 'unreadable', path, listing: true })))
+          .filter(inScope(options, reach));
 
   return finish(
     analyseExtracted(extracted, {
       ...checks,
       unreadRegisters,
+      waived: options.waived,
       history,
       // Consulted only for references that failed to resolve, so the cost is
       // bounded by the number of findings - and it buys the difference between
@@ -256,6 +327,7 @@ function findUnreadRegisters(
     isRegister: (path: string) => boolean;
     config: string;
     limit: number;
+    givesBack: (path: string, directory: string) => boolean;
   },
 ): UnreadRegister[] {
   const there = new Set([...onDisk.map((file) => file.path), ...[...run.read].filter(run.isRegister)]);
@@ -270,7 +342,10 @@ function findUnreadRegisters(
     .filter((path) => !run.extracted.has(path))
     .map((path): UnreadRegister => {
       if (run.oversized.has(path)) return { reason: 'size', path, limit: run.limit };
-      if (!run.walked.has(path)) return { reason: 'left-out', path, directory: skippedDirectory(path) };
+      if (!run.walked.has(path)) {
+        const directory = skippedDirectory(path);
+        return { reason: 'left-out', path, directory: directory !== null && run.givesBack(path, directory) ? directory : null };
+      }
       if (!run.read.has(path)) return { reason: 'unreadable', path };
       return { reason: 'no-document', path };
     });
@@ -280,6 +355,30 @@ function findUnreadRegisters(
 /** The first directory on a path that the walk skips by default, or `null`. */
 function skippedDirectory(path: string): string | null {
   return path.split('/').slice(0, -1).find((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name)) ?? null;
+}
+
+/** The code a failed call into the file system gave, such as `ENOTDIR`. */
+function codeOf(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+}
+
+/**
+ * Which unread registers a run answers for (ADR-0035). A release run answers
+ * for every one: the paths typed for it are a narrowing the release step
+ * chose, and a register they leave out is one it did not read. A plain check
+ * answers only for what the configuration alone leaves out: a register its
+ * own scope would read, which the paths typed for the run left out, is one
+ * that run was not asked about, so `check docs/one.md` does not warn of
+ * every other register.
+ */
+function inScope(options: AnalyseOptions, reach: readonly (readonly string[])[]): (entry: UnreadRegister) => boolean {
+  if (options.release) return () => true;
+  const scope = options.scope;
+  const reaches =
+    scope === undefined
+      ? reach.map((list) => createWalkMatcher(list, options.ignore ?? []))
+      : [scope.patterns, ...reach.slice(1)].map((list) => createWalkMatcher(list, scope.ignore));
+  return (entry) => entry.reason !== 'left-out' || !reaches.some((reaches) => reaches(entry.path));
 }
 
 export interface Source {
@@ -305,6 +404,8 @@ export interface AnalyseSourcesOptions extends RuleOptions {
   readonly anchors?: 'any' | 'rendered' | undefined;
   /** The labels of the claims a path holds, with what each means, or nothing where it holds none. */
   readonly claimsIn?: ((path: string) => ReadonlyMap<string, Disposition> | undefined) | undefined;
+  /** The account's rules a `--rule` typed for a release run lowered, which waive their legs (ADR-0035). */
+  readonly waived?: readonly RuleId[] | undefined;
 }
 
 /**
@@ -425,6 +526,8 @@ interface Analysed {
   readonly graph: SpecGraph;
   readonly corpus: ResolvedCorpus;
   readonly diagnostics: readonly Diagnostic[];
+  /** The account of the configured registers; absent where none is configured (ADR-0035). */
+  readonly account?: ReleaseAccount | undefined;
 }
 
 /**
@@ -488,8 +591,16 @@ function analyseExtracted(extracted: readonly ExtractedDocument[], options: Anal
     anchors: options.anchors,
   });
   const graph = buildGraph({ nodes: corpus.nodes, edges: corpus.edges });
-  const diagnostics = runRules(graph, corpus, { ...options, pathExists });
-  return { graph, corpus, diagnostics };
+  const check = options.registers;
+  if (check === undefined) return { graph, corpus, diagnostics: runRules(graph, corpus, { ...options, pathExists }) };
+  // A register file is read where the run made a document of the file itself:
+  // its own entry is the one no region contains.
+  const registers = extracted
+    .filter((entry) => entry.containerId === null && check.isRegister(entry.document.path))
+    .map((entry) => ({ path: entry.document.path, scanned: entry.scanned }));
+  const account = releaseAccount({ registers, corpus, check, unread: options.unreadRegisters ?? [], waived: options.waived ?? [] });
+  const diagnostics = runRules(graph, corpus, { ...options, pathExists, unreadRegisters: account.unread, uncountedRows: account.uncounted });
+  return { graph, corpus, diagnostics, account };
 }
 
 function finish(
@@ -500,7 +611,7 @@ function finish(
   oversized: readonly WalkedFile[],
   maxFileSize: number,
 ): AnalysisResult {
-  const { graph, corpus, diagnostics } = analysed;
+  const { graph, corpus, diagnostics, account } = analysed;
   const counts = { error: 0, warn: 0, info: 0 };
   for (const diagnostic of diagnostics) counts[diagnostic.severity] += 1;
   const records = new Set(corpus.documents.filter((node) => node.phase === 'record').map((node) => node.id));
@@ -527,9 +638,10 @@ function finish(
     problems: corpus.problems,
     files,
     summary,
-    ok: counts.error === 0,
+    ok: verdict(counts.error, registers?.release ?? null, account),
     ...(registers === undefined ? {} : { registers: summariseRegisters(corpus, registers) }),
     ...(registers?.release ? { release: formatVersion(registers.release) } : {}),
+    ...(account === undefined ? {} : { account }),
     skipped: oversized.map((file): SkippedFile => ({ path: file.path, reason: 'size', bytes: file.size })),
     maxFileSize,
   };
@@ -761,6 +873,15 @@ export function withDiagnostics(result: AnalysisResult, diagnostics: readonly Di
     ...result,
     diagnostics,
     summary: { ...result.summary, errors: counts.error, warnings: counts.warn, infos: counts.info },
-    ok: counts.error === 0,
+    ok: verdict(counts.error, result.release ?? null, result.account),
   };
+}
+
+/**
+ * A run's verdict: nothing at error and, where it gates a release, an
+ * account that passed. The second half reads no finding, so what lowers or
+ * hides one moves the report and not the release (ADR-0035).
+ */
+function verdict(errors: number, release: unknown, account: ReleaseAccount | undefined): boolean {
+  return errors === 0 && (release === null || account?.passed !== false);
 }

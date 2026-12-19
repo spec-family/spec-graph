@@ -230,9 +230,12 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
           ignore: GIVEN_BACK,
           maxFileSize: Infinity,
           // A name a pattern gives may be a file's, which a walk reads as a
-          // directory and cannot list: it is no directory that holds a register.
+          // directory and cannot list, and a directory may be gone, or the
+          // root never there: none of them holds a register, and a pattern
+          // that matches nothing for it says so as `no-file`.
           onUnlistable: (directory, error) => {
-            if (codeOf(error) !== 'ENOTDIR') unlisted.push(directory);
+            const code = codeOf(error);
+            if (code !== 'ENOTDIR' && code !== 'ENOENT') unlisted.push(directory);
           },
         });
   const ignore = options.ignore ?? [];
@@ -253,7 +256,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
           // the file, or an ignore of the run's own takes it out (ADR-0035).
           givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
         })
-          .concat(unlisted.filter((directory) => mayHoldBeneath(registers.files, directory)).map((path): UnreadRegister => ({ reason: 'unreadable', path, listing: true })))
+          .concat(unlisted.filter((directory) => mayHoldBeneath(registers.files, directory)).map((path): UnreadRegister => ({ reason: 'unreadable', path: path.length === 0 ? '.' : path, listing: true })))
           .filter(inScope(options, reach));
 
   return finish(

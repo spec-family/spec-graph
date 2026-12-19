@@ -572,8 +572,9 @@ export function createWalkMatcher(patterns: readonly string[], ignore: readonly 
  * directory the walk could not list is held to what it may hold (ADR-0035).
  */
 export function mayHoldBeneath(patterns: readonly string[], directory: string): boolean {
-  // A name with glob syntax in it would be read as a pattern: it is asked as held.
-  if (isGlob(directory)) return true;
+  // Everything is beneath the root, and a name with glob syntax in it would be
+  // read as a pattern: either is asked as held.
+  if (directory.length === 0 || isGlob(directory)) return true;
   const { entries } = pathList(patterns);
   // A literal names the directory and everything beneath it.
   const beneath = compileFamilyGlob(directory, PATH);

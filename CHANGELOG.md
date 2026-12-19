@@ -62,11 +62,13 @@ below that can is listed under Changed, with what to do.
   finding remains, as before, and also where a register is unread, a line
   uncounted, a target malformed or an open row reached, whatever the
   configuration, a baseline or a log made of the findings. The four rules
-  are errors there whatever `strict` and `severities` say, no baseline
-  holds one and no log is exempt from one. Only a `--rule` typed for the
-  run waives one, set to `off`, `warn` or `info`. A configuration whose
-  `registers.files` holds negations alone is refused under `--release`,
-  exit 2, as one with no `registers` is.
+  of the account, `unread-register`, `uncounted-register-row`,
+  `malformed-release-target` and `unmet-release-target`, are errors there
+  whatever `strict` and `severities` say, no baseline holds one and no log
+  is exempt from one. Only a `--rule` typed for the run waives one, set to
+  `off`, `warn` or `info`. A configuration whose `registers.files` holds
+  negations alone is refused under `--release`, exit 2, as one with no
+  `registers` is.
 - **`duplicate-key` leaves the release gate**, reversing 0.31.0. A row
   left out for its key is a line the account counts no row on, so lowering
   the rule no longer passes the release over it, and `duplicate-key` keeps

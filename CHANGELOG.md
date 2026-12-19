@@ -11,7 +11,13 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.31.0
+
+The configuration no longer decides what `check --release` answers: the
+rules that can change it are errors there whatever `severities`, `strict`,
+a baseline or `historyPatterns` say. Runs that passed, `--release` and
+`--strict` runs above all, can fail after upgrading: every change below
+that can is listed under Changed, with what to do.
 
 ### Changed
 

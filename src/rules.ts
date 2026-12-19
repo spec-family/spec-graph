@@ -40,6 +40,7 @@ import type {
   Severity,
   SourceRef,
   SpecNode,
+  UnreadRegister,
 } from './types.js';
 import { EDGE_TRAITS } from './types.js';
 import { formatRef } from './source.js';
@@ -85,6 +86,7 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'mismatched-row-anchor': 'warn',
   'malformed-release-target': 'warn',
   'unmet-release-target': 'error',
+  'unread-register': 'error',
   'incomplete-protocol': 'error',
   'undated-result': 'error',
   'target-without-protocol': 'error',
@@ -121,6 +123,7 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'mismatched-row-anchor': 'a row of a configured register opens its key cell with an anchor that is not its key',
   'malformed-release-target': 'a row of a configured register opens a release target that does not read as (before vX.Y.Z)',
   'unmet-release-target': 'under check --release, an open row of a configured register must be closed before that release',
+  'unread-register': 'under check --release, a file registers.files matches is one the run makes a document of',
   'incomplete-protocol': 'a measurement protocol lacks a field the configuration asks of it',
   'undated-result': 'a measurement protocol gives a result that names no date and does not say none yet',
   'target-without-protocol': 'a claim whose label asks for a measurement cites no protocol',
@@ -166,6 +169,7 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'mismatched-row-anchor': 'docs/adr/0027-a-register-row-is-held-to-its-status.md',
   'malformed-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'unmet-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
+  'unread-register': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'incomplete-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'undated-result': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'target-without-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
@@ -238,6 +242,12 @@ export interface RuleOptions {
   readonly history?: CommitHistory | undefined;
   /** The registers held to a status vocabulary (ADR-0027). */
   readonly registers?: RegisterCheck | undefined;
+  /**
+   * Each register a `check --release` run gates and made no document of;
+   * absent where the run gates no release or was handed its sources rather
+   * than walking for them (ADR-0032, amended 2026-12-19).
+   */
+  readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
   /** The measurement protocols and the claims and figures held to them (ADR-0028). */
   readonly protocols?: ProtocolCheck | undefined;
   /** The documents that orient a reader, and where a bare file name is looked for (ADR-0029). */
@@ -318,6 +328,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   completions(graph, corpus, options, emit);
   unknownCommits(corpus, options, emit);
   registerFindings(corpus, options, emit);
+  unreadRegisters(options, emit);
   protocolFindings(graph, corpus, options, emit);
   missingPaths(corpus, options, emit);
   missingImports(corpus, options, emit);
@@ -1172,6 +1183,68 @@ function releaseFindings(row: DocumentNode, word: string, closes: boolean, check
 
 const untargetedMessage = (id: string, status: string, release: Version): string =>
   `"${id}" ${status} and names no release target, and "registers.untargeted" holds such a row to the major release ${formatVersion(release)}`;
+
+/**
+ * The registers a release run gates and made no document of (ADR-0032,
+ * amended 2026-12-19). The gate answers from the rows the run read, so a
+ * register it made no document of passed every row in it, as a gate over no
+ * register passes every release. Each is a finding at its first line, and a
+ * pattern that matches no file is one in the configuration that names it.
+ */
+function unreadRegisters(options: RuleOptions, emit: Emit): void {
+  for (const entry of options.unreadRegisters ?? []) {
+    if (entry.reason === 'no-file') {
+      emit('unread-register', () => ({
+        message: `"registers.files" names "${entry.pattern}", which matches no register, so the release gates no row in one`,
+        at: firstLine(entry.config),
+        nodes: [],
+        target: entry.pattern,
+        related: [],
+        hint: 'write the register the pattern names, or take the pattern out of "registers.files"',
+      }));
+      continue;
+    }
+    const { path } = entry;
+    const [why, hint] = unreadBecause(entry);
+    emit('unread-register', () => ({
+      message: `${path} is a register "registers.files" names, and ${why}, so the release gates none of its rows`,
+      at: firstLine(path),
+      nodes: [],
+      target: path,
+      related: [],
+      hint: `${hint}, or take it out of "registers.files"`,
+    }));
+  }
+}
+
+/** Why a register was made no document of, and what has the run read it. */
+function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): readonly [string, string] {
+  switch (entry.reason) {
+    case 'left-out':
+      return entry.directory === null
+        ? ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it']
+        : [
+            `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
+            `give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
+          ];
+    case 'size':
+      return [`it is over ${size(entry.limit)}, the size a file is read up to`, `split it into registers under ${size(entry.limit)}`];
+    case 'unreadable':
+      return ['the run could not read it', 'let the run read it'];
+    case 'no-document':
+      return ['the run read it and made no document of it, as @spec-ignore in it does', 'remove @spec-ignore from it'];
+  }
+}
+
+/** A whole file, as a finding places it: at its first line. */
+const firstLine = (file: string): SourceRef => ({ file, span: { start: START, end: START } });
+const START = { offset: 0, line: 1, column: 1 };
+
+/** A size as a person reads it: whole mebibytes as such, anything else in bytes. */
+export function size(bytes: number): string {
+  const mebibytes = bytes / (1024 * 1024);
+  return Number.isInteger(mebibytes) ? `${mebibytes} MiB` : `${bytes} bytes`;
+}
 
 /* -------------------------------------------------------------------------- */
 /* Protocols                                                                  */

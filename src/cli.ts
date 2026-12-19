@@ -31,7 +31,7 @@ import {
   parseGraphExport,
   type GraphExport,
 } from './diff.js';
-import { createGlobMatcher, isGlob, MAX_FILE_SIZE, rebasePattern, underRoot, walkFiles } from './glob.js';
+import { createGlobMatcher, isGlob, rebasePattern, underRoot, walkFiles } from './glob.js';
 import { isFamilyName } from './identity.js';
 import { formatVersion, parseRelease, RELEASE_RULES, RELEASE_SEVERITIES, type Version } from './registers.js';
 import { analyse, DEFAULT_PATTERNS, orientationDocumentsAt, unreadFamilyDirectories, withDiagnostics, type AnalyseOptions, type AnalysisResult } from './runner.js';
@@ -46,7 +46,6 @@ import {
   jsonEnvelope,
   shouldUseAscii,
   shouldUseColor,
-  size,
   type GraphFormat,
 } from './report.js';
 import type { ProjectRule } from './project-rules.js';
@@ -62,7 +61,7 @@ import {
 import { foldDriveLetter, holdsBackslashInName, isAbsolutePath, joinPosix, toPosix } from './paths.js';
 import { formatRef } from './source.js';
 import { execute, parseQuery, QueryError, renderMatch, type Match, type QuerySpec } from './select.js';
-import { isProjectRule, severityNamed, type AnyRuleId, type RuleId, type Severity, type SpecNode, type UnreadRegister } from './types.js';
+import { isProjectRule, severityNamed, type AnyRuleId, type RuleId, type Severity, type SpecNode } from './types.js';
 import { displayWidth } from './vendor/spec-core/text/index.js';
 
 export const EXIT_OK = 0;
@@ -231,8 +230,8 @@ OPTIONS
   --max-warnings <n>      Fail when warnings exceed n (default: no limit)
   --release <x.y.z>       Gate a release: fail on each open row of a configured
                           register whose target, (before vX.Y.Z), is that
-                          release or an earlier one. A configured register
-                          the run does not read is refused
+                          release or an earlier one, and on each configured
+                          register the run makes no document of
   --strict                Raise every warning to an error. An explicit --rule
                           still wins, so --strict --rule x=warn exempts x.
   --color / --no-color    Force colour on or off, whatever NO_COLOR, FORCE_COLOR
@@ -572,22 +571,6 @@ function unreadByRecording(option: string): boolean {
 /** `a`, `a or b`, `a, b or c`: one name or more in a sentence, with the word that joins the last. */
 function listed(names: readonly string[], joint: string): string {
   return names.length < 2 ? (names[0] as string) : `${names.slice(0, -1).join(', ')} ${joint} ${names[names.length - 1]!}`;
-}
-
-/** One line of the refusal of a release run that did not read a register it gates. */
-function whyUnread(entry: UnreadRegister, limit: number): string {
-  switch (entry.reason) {
-    case 'no-file':
-      return `"${entry.pattern}" matches no file`;
-    case 'left-out':
-      return `${entry.path}: the patterns or an ignore leave it out`;
-    case 'size':
-      return `${entry.path}: over ${size(limit)}, the size a file is read up to`;
-    case 'unreadable':
-      return `${entry.path}: it could not be read`;
-    case 'opted-out':
-      return `${entry.path}: it is marked @spec-ignore`;
-  }
 }
 
 /** Parses argv into options. Throws {@link UsageError} on anything malformed. */
@@ -1335,6 +1318,7 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     gitRef: file.gitRef,
     registers: file.registers,
     release: options.release,
+    configFile: loaded.source ?? undefined,
     protocols: file.protocols,
     orientation: file.orientation,
     maxRelated: file.maxRelated,
@@ -1355,24 +1339,6 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
       `spec-graph: no specifications matched ${
         patterns.map((p) => `"${p}"`).join(', ')
       }\n  looked under ${options.rootExplicit ? options.root : root}\n`,
-    );
-    return EXIT_ERROR;
-  }
-
-  // A register the release gates and the run did not read passed every row
-  // in it, as a gate over no register passes every release, and the
-  // configuration that keeps one unread is refused as the one that names
-  // none is (ADR-0032, amended 2026-12-19). It is no finding, so no `--rule`
-  // waives it: the run reads the register, or the configuration stops
-  // naming it.
-  const unread = result.unreadRegisters ?? [];
-  if (unread.length > 0) {
-    // mutation-equivalent next-line LogicalOperator `result.maxFileSize ?? MAX_FILE_SIZE` -> `result.maxFileSize && MAX_FILE_SIZE`: a run from disk always gives the size it read up to, and the CLI never sets one, so both are MAX_FILE_SIZE
-    const limit = result.maxFileSize ?? MAX_FILE_SIZE;
-    err(
-      `spec-graph: --release gates the rows of the registers "registers.files" in ${loaded.source} names, and the run did not read every one: a gate over a register it does not read passes every row in it\n${unread
-        .map((entry) => `  ${whyUnread(entry, limit)}\n`)
-        .join('')}  read each of them, or take it out of "registers.files"\n`,
     );
     return EXIT_ERROR;
   }

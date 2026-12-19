@@ -12,10 +12,10 @@ import { readFile } from 'node:fs/promises';
 
 import { MANIFESTS, namesIn, type CommandKind } from './commands.js';
 import { extractSpecifications, type ExtractedDocument } from './extract.js';
-import { byPath, createGlobMatcher, createReferenceFilter, MAX_FILE_SIZE, pathsByName, walkFiles, type WalkedFile } from './glob.js';
+import { byPath, createGlobMatcher, createReferenceFilter, DEFAULT_IGNORED_DIRECTORIES, MAX_FILE_SIZE, pathsByName, walkFiles, type WalkedFile } from './glob.js';
 import { buildGraph, type SpecGraph } from './graph.js';
 import { isFamilyDirectory, isFamilyName } from './identity.js';
-import { isNegation, negationRefusal } from './config.js';
+import { CONFIG_FILES, isNegation, negationRefusal } from './config.js';
 import { dirnamePosix, joinPosix, normalisePosix, toPosix } from './paths.js';
 import { resolveCorpus, type ResolvedCorpus } from './resolve.js';
 import type { ProjectRule } from './project-rules.js';
@@ -90,6 +90,11 @@ export interface AnalyseOptions {
   readonly registers?: RegistersConfig | undefined;
   /** The release `check --release` gates the registers' open rows on (ADR-0032). */
   readonly release?: Version | null | undefined;
+  /**
+   * The file the configuration was read from, where a finding about a pattern
+   * it names is placed; the first name the CLI looks for unless set.
+   */
+  readonly configFile?: string | undefined;
   /** Where measurement protocols are written, and what each must say. See ADR-0028. */
   readonly protocols?: ProtocolsConfig | undefined;
   /** The documents that orient a reader, held to the paths they name. See ADR-0029. */
@@ -118,12 +123,6 @@ export interface AnalysisResult {
   readonly skipped?: readonly SkippedFile[] | undefined;
   /** The size in bytes above which a file is not read. A run reading from disk always gives it. */
   readonly maxFileSize?: number | undefined;
-  /**
-   * Each register a release run gates and did not read, and each
-   * `registers.files` pattern that matches no file; absent where the run gates
-   * no release (ADR-0032, amended 2026-12-19).
-   */
-  readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
 }
 
 /** Reads, extracts, resolves, and checks a corpus of specifications. */
@@ -173,23 +172,24 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
   // git is run only where a checked document names a commit (ADR-0025).
   const history = commitsToCheck(extracted, checks).length > 0 ? await readHistory(root, options.gitRef ?? 'HEAD') : undefined;
 
-  // The registers a release run gates are walked again with no ignore and no
-  // size limit, so a register the run left out is told apart from one that is
-  // not there.
   const gated = options.release ? options.registers : undefined;
   const unreadRegisters =
     gated === undefined
       ? undefined
-      : findUnreadRegisters(gated.files, await walkFiles({ root, patterns: gated.files, followSymlinks: options.followSymlinks, maxFileSize: Infinity }), {
+      : findUnreadRegisters(gated.files, await walkFiles({ root, patterns: gated.files, ignore: GIVEN_BACK, maxFileSize: Infinity }), {
           walked: new Set(walked.map((file) => file.path)),
           oversized,
           read: new Set(sources.map((source) => source.path)),
           extracted: new Set(extracted.map((entry) => entry.document.path)),
+          isRegister: checks.registers!.isRegister,
+          config: options.configFile ?? CONFIG_FILES[0]!,
+          limit: maxFileSize,
         });
 
-  const result = finish(
+  return finish(
     analyseExtracted(extracted, {
       ...checks,
+      unreadRegisters,
       history,
       // Consulted only for references that failed to resolve, so the cost is
       // bounded by the number of findings - and it buys the difference between
@@ -217,39 +217,65 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
     [...oversized.values()].sort(byPath),
     maxFileSize,
   );
-  return { ...result, unreadRegisters };
 }
 
 /**
- * The registers a release run gates and did not read (ADR-0032, amended
- * 2026-12-19). The gate answers from the rows the run read, so a register the
- * run left out passed every row in it, as a `registers.files` that names no
- * file passed every release: an ignore over it, patterns that do not reach
- * it, a file over `maxFileSize`, one the read failed on, `@spec-ignore` on
- * it. `onDisk` is what `registers.files` matches with nothing left out; a
- * file the run walked and read is unread only where extraction gave it no
- * document, which only `@spec-ignore` does.
+ * What the walk for the registers a release gates leaves out: no directory
+ * but a version-control store, which holds history and not the tree. The run
+ * skips the rest of the default list, `build` and `vendor` among them, and a
+ * register under one is a register the run left out, not one that is not
+ * there (ADR-0032, amended 2026-12-19). A `!` before a name gives it back.
+ */
+const GIVEN_BACK: readonly string[] = DEFAULT_IGNORED_DIRECTORIES.filter((name) => !['.git', '.hg', '.svn'].includes(name)).map((name) => `!${name}`);
+
+/**
+ * The registers a release run gates and made no document of (ADR-0032,
+ * amended 2026-12-19): the files there less the files read. There is what
+ * `registers.files` matches with nothing the run's reach leaves out - no
+ * ignore, no size limit, no directory skipped by default but a
+ * version-control store - and every register the run made a document of.
+ * That walk follows no link, as the CLI's never does: a register reached only
+ * through one is there where a caller that follows links had the run read it,
+ * and otherwise its pattern matches no register. Read is a document made: the
+ * reason each file was not is told afterwards, and one the run walked and read
+ * and made no document of is `no-document`, which `@spec-ignore` makes. The
+ * walk gives its files in path order, and the findings keep it.
  */
 function findUnreadRegisters(
   files: readonly string[],
   onDisk: readonly WalkedFile[],
-  run: { walked: ReadonlySet<string>; oversized: ReadonlyMap<string, WalkedFile>; read: ReadonlySet<string>; extracted: ReadonlySet<string> },
+  run: {
+    walked: ReadonlySet<string>;
+    oversized: ReadonlyMap<string, WalkedFile>;
+    read: ReadonlySet<string>;
+    extracted: ReadonlySet<string>;
+    isRegister: (path: string) => boolean;
+    config: string;
+    limit: number;
+  },
 ): UnreadRegister[] {
+  const there = new Set([...onDisk.map((file) => file.path), ...[...run.extracted].filter(run.isRegister)]);
   const unmatched = files
     .filter((pattern) => !isNegation(pattern))
     .filter((pattern) => {
       const matches = createGlobMatcher([pattern]);
-      return !onDisk.some((file) => matches(file.path));
+      return ![...there].some(matches);
     })
-    .map((pattern): UnreadRegister => ({ pattern, reason: 'no-file' }));
-  const unread = onDisk.flatMap(({ path }): UnreadRegister[] => {
-    if (run.oversized.has(path)) return [{ path, reason: 'size' }];
-    if (!run.walked.has(path)) return [{ path, reason: 'left-out' }];
-    if (!run.read.has(path)) return [{ path, reason: 'unreadable' }];
-    if (!run.extracted.has(path)) return [{ path, reason: 'opted-out' }];
-    return [];
-  });
+    .map((pattern): UnreadRegister => ({ reason: 'no-file', pattern, config: run.config }));
+  const unread = [...there]
+    .filter((path) => !run.extracted.has(path))
+    .map((path): UnreadRegister => {
+      if (run.oversized.has(path)) return { reason: 'size', path, limit: run.limit };
+      if (!run.walked.has(path)) return { reason: 'left-out', path, directory: skippedDirectory(path) };
+      if (!run.read.has(path)) return { reason: 'unreadable', path };
+      return { reason: 'no-document', path };
+    });
   return [...unmatched, ...unread];
+}
+
+/** The first directory on a path that the walk skips by default, or `null`. */
+function skippedDirectory(path: string): string | null {
+  return path.split('/').slice(0, -1).find((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name)) ?? null;
 }
 
 export interface Source {

@@ -146,6 +146,9 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'malformed-release-target': true,
   // The open rows the release waits on.
   'unmet-release-target': true,
+  // A register the run made no document of, whose rows the release passed
+  // unread, as a gate over no register passes every release.
+  'unread-register': true,
   'incomplete-protocol': false,
   'undated-result': false,
   'target-without-protocol': false,

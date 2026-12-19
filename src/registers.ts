@@ -105,9 +105,10 @@ export function compareVersions(a: Version, b: Version): number {
  * that a row of a configured register is left out of `registers[].open`, is
  * held to another release than its status cell writes, or is a row the
  * release waits on. Lowered, such a finding lets a release pass over a row
- * nobody closed, so the configuration cannot lower it there and no baseline
- * holds it. Every rule is named, so a new one cannot be added without saying
- * which it is: `RELEASE_RULES` and `RELEASE_SEVERITIES` are read from here.
+ * nobody closed, so the configuration cannot lower it there, no baseline
+ * holds it and no log is exempt from it. Every rule is named, so a new one
+ * cannot be added without saying which it is: `RELEASE_RULES` and
+ * `RELEASE_SEVERITIES` are read from here.
  */
 export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'ghost-handover': false,
@@ -130,7 +131,9 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   'premature-completion': false,
   'unknown-commit': false,
   // The second row given a key is left out of the graph, and so of the open
-  // rows: the release cannot wait on it.
+  // rows: the release cannot wait on it. The rule also names a register's own
+  // file whose id another document holds, which hides no row, and fails a
+  // release there too: it cannot tell the two apart (ADR-0032).
   'duplicate-key': true,
   // A status no word names is open, and its row is held to its target.
   'unknown-register-status': false,

@@ -111,8 +111,8 @@ recorded in a baseline was forgiven in the release run too.
 - **Position**: a target counts anywhere in the status cell, after a link or
   other text as well as straight after the status word.
 
-*Amended 2026-12-19.* **The configuration cannot loosen the release
-gate.** A consumer's review of its own release step found that
+*Amended 2026-12-19.* **The configuration cannot lower or drop a finding
+that decides a release.** A consumer's review of its own release step found that
 `"severities": { "unmet-release-target": "off" }` in `.spec-graph.json`, or
 `warn` or `info`, made `check --release` exit 0 over a row the release
 waited on: the amendment above forced only `malformed-release-target`, and
@@ -123,7 +123,8 @@ of that fix found a second rule by hand: a row given a key another row has
 is left out of the graph, `duplicate-key` is the one word that says so, and
 with it lowered the release passed with the row's register at 0 open. A list
 of the rules the gate holds would miss the next one, so the rules are read
-from a classification of every rule.
+from a classification of every rule. Review of that found a log does the
+same: `historyPatterns` exempted a register it named from all three.
 
 - **Every rule says whether its finding decides a release.** A finding
   decides one where it is the one word that a row of a configured register
@@ -143,6 +144,18 @@ from a classification of every rule.
   that run still sets it: the command line is the release step's own, and a
   lowered gate there is written where the step is reviewed. An ordinary
   `check` is unchanged.
+- **A log is exempt from none of them there.** ADR-0011 exempts a log from
+  what it owes, and `historyPatterns` and `@spec-history`, which declare
+  one, are the configuration's too. In a release run a finding that decides
+  it is reported whatever its subject: a register declared a log, or a log
+  that holds a key first, so that the row later given the key is left out.
+  Every other finding of a log is exempt there as in any run.
+- **`duplicate-key` is forced where it hides no row as well.** It also
+  names a register's own file whose id another document holds first, and
+  the file keeps its rows. The rule does not tell the two apart, so a
+  release run fails there too, closed rather than open; the step that must
+  pass such a file says `--rule duplicate-key=off`, which lowers it for
+  rows as well.
 - **The rest leave every row counted as its register writes it.** A row
   whose status no word names is open and held to its target
   (`unknown-register-status`); what a closed row lacks
@@ -157,6 +170,17 @@ from a classification of every rule.
   English, and would refuse a project whose closing word happens to read as
   open. A project that must hold its register's vocabulary fixed holds its
   configuration, as it holds any file its release depends on.
+- **Not covered yet: a register or a row the gate never reads.** The gate
+  answers from findings, so it cannot see what gives none. The
+  configuration can still keep a register from being read: `ignore` over
+  it, `patterns` that leave it out, a `registers.files` that matches no
+  file read. `--release` refuses only a configuration with no
+  `registers`. And a row can leave its table with no finding: a key cell
+  that is only an anchor or a placeholder such as `?` or `TBD`, a
+  register file marked `@spec-ignore`, a table after an unclosed `<!--`.
+  Each lets a release pass over a row nobody closed. Closing them is a
+  gate that answers from what was read against what was counted, rather
+  than from which rules fired, and is a design of its own.
 
 ### Rejected
 

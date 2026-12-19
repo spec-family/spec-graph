@@ -91,7 +91,10 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
 - A key given to two rows is `duplicate-key`, at the second, which the
   graph leaves out. Under `--release` it is an error whatever `strict` and
   `severities` say: the row is not among the open ones, so no release
-  would wait on it.
+  would wait on it. A register file whose own id another document has is
+  `duplicate-key` too, and fails a release though its rows are kept;
+  `--rule duplicate-key=off` in the release step lowers it, for rows as
+  well.
 - The rows still open, every status without `closes`, are counted per
   register in the report, listed under `--verbose`, and in JSON as
   `registers`.
@@ -142,7 +145,15 @@ A row can name the release it must be closed before, in its status cell:
 - A `--release` run holds no baseline over a finding that decides it,
   `unmet-release-target`, `malformed-release-target` or `duplicate-key`:
   one a plain `check` recorded is still reported there. The entry is
-  still spent, so `--ratchet` does not call it stale.
+  still spent, so `--ratchet` does not call it stale. Nor does a log,
+  declared by `historyPatterns` or `@spec-history`, exempt one there: a
+  register declared a log, or a log holding a key a row is given later,
+  is held to the release.
+- The gate answers from findings, and does not yet see a register the
+  configuration keeps from being read (`ignore`, `patterns`, a
+  `registers.files` that matches no file read) or a row that leaves its
+  table with no finding (a key cell that is only an anchor or a placeholder,
+  `@spec-ignore`, an unclosed `<!--`).
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside
   `--record-baseline`.

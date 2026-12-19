@@ -773,6 +773,7 @@ export type UncountedCause =
   | 'left-out'
   | 'not-a-register-table'
   | 'after-unclosed-comment'
+  | 'heading-or-fence'
   | 'not-counted';
 
 /** A table line of a read register that nothing the run counted explains (ADR-0035). */

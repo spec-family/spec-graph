@@ -1303,6 +1303,10 @@ const UNCOUNTED_BECAUSE: Readonly<Record<UncountedCause, readonly [string, strin
   'left-out': ['its key is already another\'s, so the row is left out', 'give the row a key of its own'],
   'not-a-register-table': ["its table's header is not a register's", "give the table a register's header, or move it out of the register"],
   'after-unclosed-comment': ['a comment above it never closes, so nothing after the comment is read', 'close the comment with -->'],
+  'heading-or-fence': [
+    'it opens a heading or a code fence, where GitHub ends the table',
+    'put a blank line above it: GitHub ends the table at this line, but the release reads on to a blank line',
+  ],
   'not-counted': ['nothing read it as a register row', "write it as a row of the register's table, or move it out of the register"],
 };
 

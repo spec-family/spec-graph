@@ -207,8 +207,15 @@ function isDelimiterRow(line: string): boolean {
  * Why a line is uncounted, for its message and hint alone: the account never
  * reads a cause. A register table's row that names nothing says why; then a
  * row left out for its key; a line of a table whose header is no register's;
- * a line from a comment that never closes on, which the extractor read as
+ * a heading or a fence right under a table the extractor read, which ends
+ * the table on GitHub while the naive reader reads on to a blank line; a
+ * line from a comment that never closes on, which the extractor read as
  * running to the end; and otherwise nothing read it as a row.
+ *
+ * The heading or fence must be right under a table the extractor ended on
+ * the line above, so the hint's blank line is the one edit that ends it on
+ * both. The closing fence of a pipe table in a fence, or a `#` line in that
+ * fence, is under no table on GitHub, and its remedy is to move the fence out.
  */
 function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: number) => UncountedCause {
   const skipped = new Map(findSkippedRows(scanned).map((row): [number, UncountedCause] => [row.line, row.reason]));
@@ -219,11 +226,37 @@ function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: 
     for (const row of table.rows) other.add(row.line);
   }
   const unclosed = scanned.comments.find((comment) => !comment.closed)?.line ?? Infinity;
+  const ends = new Set(scanned.tables.map((table) => table.endLine + 1));
+  const text = splitLines(scanned.text);
   return (line) => {
     const reason = skipped.get(line);
     if (reason !== undefined) return reason;
     if (leftOut.has(line)) return 'left-out';
     if (other.has(line)) return 'not-a-register-table';
+    if (ends.has(line) && opensBlock(text[line - 1]!)) return 'heading-or-fence';
     return line >= unclosed ? 'after-unclosed-comment' : 'not-counted';
   };
+}
+
+/**
+ * Whether a line opens a block GitHub ends a table at: an ATX heading, up to
+ * three spaces, one to six `#` and then a space, a tab or the line's end; or
+ * a fence, up to three spaces and three or more backticks or tildes. It reads
+ * the line as the naive reader does, character by character and past its
+ * block-quote markers. A marker takes one space after it with it, as
+ * CommonMark's does, so the indentation counted is the quoted text's own.
+ */
+export function opensBlock(line: string): boolean {
+  let at = 0;
+  let indent = 0;
+  while (line[at] === '>' || line[at] === ' ') {
+    indent = line[at] === '>' ? -1 : indent + 1;
+    at += 1;
+  }
+  const mark = line[at];
+  if (indent > 3 || (mark !== '#' && mark !== '`' && mark !== '~')) return false;
+  let end = at + 1;
+  while (line[end] === mark) end += 1;
+  if (mark !== '#') return end - at >= 3;
+  return end - at <= 6 && (end === line.length || line[end] === ' ' || line[end] === '\t');
 }

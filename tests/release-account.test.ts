@@ -7,7 +7,7 @@ import { EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
 import { createWalkMatcher, mayHoldBeneath } from '../src/glob.js';
 import { scanMarkdown } from '../src/markdown.js';
 import { createRegisterCheck, parseRelease } from '../src/registers.js';
-import { ACCOUNT_RULES, readTableLines, releaseAccount } from '../src/release-account.js';
+import { ACCOUNT_RULES, opensBlock, readTableLines, releaseAccount } from '../src/release-account.js';
 import { analyseSources } from '../src/runner.js';
 import { findSkippedRows } from '../src/sections.js';
 import type { RegistersConfig, ReleaseAccount, RuleId } from '../src/types.js';
@@ -36,6 +36,15 @@ const accountOf = (sources: readonly { path: string; text: string }[], waived: r
   analyseSources(sources, { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!, waived }).account!;
 /** Each line the account found uncounted in review.md, as `line role cause`. */
 const uncounted = (text: string): string[] => accountOf([{ path: 'review.md', text }]).uncounted.map(({ line, role, cause }) => `${line} ${role} ${cause}`);
+
+describe('a line that opens a block GitHub ends a table at', () => {
+  it('is a heading or a fence opener, read past block-quote markers', () => {
+    const opens = ['#', '# Next', '#\tNext', '###### Next', '   ### Next', '```', '````md', '~~~', ' ~~~~ text', '> ## Next', '>    # Next', '> > # Next', '>## Next'];
+    expect(opens.filter((line) => !opensBlock(line))).toEqual([]);
+    const not = ['', '>', '> ', '#1 | a', '#######', '####### Next', '#x', '    # Next', '>     # Next', '``', ' ``', '~~', '...', '| a | b |', 'Signed off.'];
+    expect(not.filter((line) => opensBlock(line))).toEqual([]);
+  });
+});
 
 describe('the naive reader', () => {
   const roles = (text: string): [number, string][] => [...readTableLines(text)];
@@ -238,6 +247,52 @@ describe('the uncounted leg', () => {
     ]);
   });
 
+  it('says a heading or a fence right under a table needs a blank line above it, as GitHub ends the table there', () => {
+    const under = (line: string): string[] => uncounted(register('| `a` | Over. | done |', line));
+    for (const line of ['#', '# Next', '#\tNext', '###### Next', '   ### Next', '```', '```md', '~~~', ' ~~~~ text']) {
+      expect(under(line), line).toEqual(['6 body heading-or-fence']);
+    }
+    // A run of seven, no space after the run, code by its indent, two
+    // backticks, and a run of another mark open nothing.
+    for (const line of ['#######', '#x', '    # Next', '``', ' ``', '...']) {
+      expect(under(line), line).toEqual(['6 body not-counted']);
+    }
+    // A row whose key starts with `#` is a row of the table, and counted.
+    expect(under('#1 | a')).toEqual([]);
+    // In a block quote, indentation counts from after a marker and its space.
+    const quoted = (line: string): string[] =>
+      uncounted(['# Review', '', ...[...HEADER, '| `a` | Over. | done |'].map((row) => `> ${row}`), line, ''].join('\n'));
+    expect(quoted('> ## Next')).toEqual(['6 body heading-or-fence']);
+    expect(quoted('>    # Next')).toEqual(['6 body heading-or-fence']);
+    expect(quoted('>     # Next')).toEqual(['6 body not-counted']);
+  });
+
+  it('gives a heading in the middle of a body its own cause, and the lines after it theirs', () => {
+    expect(uncounted(register('| `a` | Over. | done |', '## Next', ...HEADER, '| TBD | Lost. | open |'))).toEqual([
+      '6 body heading-or-fence',
+      '7 body not-counted',
+      '8 body not-counted',
+      '9 body placeholder',
+    ]);
+    // Only the line right under the table: GitHub has ended it there.
+    expect(uncounted(register('| `a` | Over. | done |', '## Next', '### More'))).toEqual(['6 body heading-or-fence', '7 body not-counted']);
+    // A `#` line in a fence, and the fence's closing line, are under no table on GitHub.
+    expect(uncounted(register('| `a` | Over. | done |', '```sh', '# not a heading', '```'))).toEqual([
+      '6 body heading-or-fence',
+      '7 body not-counted',
+      '8 body not-counted',
+    ]);
+  });
+
+  it('says of a heading right under a table that it needs a blank line above it', () => {
+    const result = analyseSources([{ path: 'review.md', text: register('| `a` | Over. | done |', '## Next') }], {
+      registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
+    });
+    expect(result.diagnostics.filter((d) => d.rule === 'uncounted-register-row').map((d) => `${d.target} ${d.message} | ${d.hint}`)).toEqual([
+      'review.md:6 this table row in a register is no row the run counted, so no release can gate it: it opens a heading or a code fence, where GitHub ends the table | put a blank line above it: GitHub ends the table at this line, but the release reads on to a blank line',
+    ]);
+  });
+
   it('refuses a table whose header is no register table header, rows and all (Q3)', () => {
     const other = ['| Name | Value |', '| --- | --- |'];
     expect(uncounted([CLOSED, ...other, '| a | b |', ''].join('\n'))).toEqual([
@@ -297,7 +352,7 @@ describe('the uncounted leg', () => {
       { path: 'a-plan.md', text: '# Plan\n\n## ADR-0007: Sharding\n\nStatus: Accepted\n' },
       { path: 'review.md', text: ['# Review', '', ...HEADER, '| `a` | Over. | done |', '## ADR-0007: Sharding', '', 'Status: Accepted', ''].join('\n') },
     ];
-    expect(accountOf(sources).uncounted).toEqual([{ file: 'review.md', line: 6, role: 'body', cause: 'not-counted' }]);
+    expect(accountOf(sources).uncounted).toEqual([{ file: 'review.md', line: 6, role: 'body', cause: 'heading-or-fence' }]);
     // The heading's own collision leaves its region out, and nothing in it is checked.
     const result = analyseSources(sources, { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
     expect(result.diagnostics.filter((d) => d.rule === 'duplicate-id').map((d) => d.message)).toEqual([

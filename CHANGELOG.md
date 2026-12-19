@@ -11,6 +11,24 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Changed
+
+- **The configuration cannot switch the release gate off** (ADR-0032,
+  amended 2026-12-19). Under `check --release`, `unmet-release-target` is
+  an error whatever `strict` and the configuration's `severities` say, as
+  `malformed-release-target` already was. `"severities":
+  { "unmet-release-target": "off" }` in `.spec-graph.json`, or `warn` or
+  `info`, made a release run exit 0 over a row the release waited on. A
+  `--rule unmet-release-target=...` typed for the run still sets it, and an
+  ordinary `check` is unchanged.
+  Upgrading: a repository whose configuration lowers
+  `unmet-release-target` now fails `check --release` on each open row the
+  release waits on. Close or retarget those rows, or, to keep the gate
+  lowered on purpose, pass `--rule unmet-release-target=warn` in the
+  release step itself.
+
 ## 0.30.0
 
 A file's name is read as spec-core's `records` reads it, so a dated record

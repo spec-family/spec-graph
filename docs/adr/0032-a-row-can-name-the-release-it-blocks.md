@@ -61,7 +61,8 @@ fixed.**
   `v0.10.0` is after `v0.9.0`. An unknown status is open, as ADR-0027 counts
   it. Outside `--release` the rule never fires, so a decided row is never a
   failure on an ordinary run. `--rule unmet-release-target=warn` lowers it like
-  any rule.
+  any rule (amended 2026-12-19: a `--rule` typed for the run, and nothing in
+  the configuration, below).
 - **`--release` refuses what it cannot hold**, as a usage error, exit 2: a
   version that is not three numbers, a prerelease or build suffix, no
   `registers` in the configuration (a gate over nothing passes on nothing),
@@ -109,6 +110,31 @@ recorded in a baseline was forgiven in the release run too.
   only not forgiven. Every other rule reads the baseline as before.
 - **Position**: a target counts anywhere in the status cell, after a link or
   other text as well as straight after the status word.
+
+*Amended 2026-12-19.* **The configuration cannot switch the gate off.** A
+consumer's review of its own release step found that
+`"severities": { "unmet-release-target": "off" }` in `.spec-graph.json`, or
+`warn` or `info`, made `check --release` exit 0 over a row the release
+waited on: the amendment above forced only `malformed-release-target`, and
+the configuration's `severities` are read before the command line. A step
+that runs `check --release "$TAG"` on the tagged commit reads that commit's
+configuration, so a change to one file turned the gate into a pass.
+
+- **Under `check --release`, `unmet-release-target` is an error** whatever
+  `strict` or the configuration's `severities` say, as
+  `malformed-release-target` is. A `--rule unmet-release-target=...` typed
+  for that run still sets it: the command line is the release step's own,
+  and a lowered gate there is written where the step is reviewed. An
+  ordinary `check` is unchanged, since the rule never fires outside
+  `--release`.
+- **What `closes` says is not second-guessed.** A configuration whose
+  `statuses` make a word such as `open` close a row passes that row in a
+  release run, as it does in an ordinary one. Which words close a row is the
+  register's vocabulary, which only the configuration states (ADR-0027); a
+  gate that refused a closing status by its spelling would be a guess at
+  English, and would refuse a project whose closing word happens to read as
+  open. A project that must hold its register's vocabulary fixed holds its
+  configuration, as it holds any file its release depends on.
 
 ### Rejected
 

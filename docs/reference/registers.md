@@ -124,8 +124,10 @@ A row can name the release it must be closed before, in its status cell:
   closed: the release it names cannot be read.
 - `spec-graph check --release 0.6.0` (or `v0.6.0`) gates a release: every
   open row whose target is that release or an earlier one, by semver, is
-  `unmet-release-target`, an error. An ordinary `check` never reports it,
-  and lists what each release still waits on instead:
+  `unmet-release-target`, an error whatever `strict` and `severities` say:
+  the configuration cannot switch the gate off. Only a `--rule` typed for
+  that run lowers it. An ordinary `check` never reports it, and lists what
+  each release still waits on instead:
 
   ```text
   i docs/review.md  before v0.6.0: 1 open - refund-limit

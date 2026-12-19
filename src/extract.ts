@@ -857,12 +857,17 @@ export function extractDocument(input: ExtractInput): ExtractedDocument | null {
   // Only an `id` can name a file by its own name, the front matter's or a
   // directive's: `slug:` is a URL segment, and `adr:` a number.
   const frontMatterName = firstValue(byKey, ['id']);
+  // The `slug:` the front matter's id is read from, where no other key of an
+  // id is given: a URL segment, which declares a number only where it is not
+  // the name.
+  const frontMatterSlug = firstValue(byKey, ID_KEYS.filter((key) => key !== 'slug')) === null ? firstValue(byKey, ['slug']) : null;
 
   const identityOf = (declaredId: string | null, directive: Directive | null): DocumentIdentity =>
     identify({
       path: input.path,
       declaredId,
       declaresName: declaredId === frontMatterName || (directive !== null && declaredId === attr(directive, 'id')?.value),
+      declaresSlug: declaredId === frontMatterSlug,
       // An id a directive declares says outright what the graph calls the
       // document, and stays the repository's.
       directoryScoped: input.directoryIds === true && (directive === null || attr(directive, 'id') === null),

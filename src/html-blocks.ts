@@ -126,16 +126,27 @@ export function readTag(text: string, at: number): Tag | null {
   if (closing) p += 1;
   const nameStart = p;
   if (!isLetter(text.charCodeAt(p))) return null;
-  while (isNameChar(text.charCodeAt(p))) p += 1;
+  // The loop over the element's name, the one over attributes and the one
+  // over an attribute's name also end at the text's end. While the positions
+  // are right the grammar has stopped there already: past the end the code is
+  // NaN, which no class holds, and at it a tag that has not closed is none.
+  // The bound is for a position that is wrong: `charCodeAt(NaN)` reads the
+  // first character, so a reader that lost its offset would read it forever.
+  // mutation-equivalent next-line ConditionalExpression `p < text.length` -> `true`: past the end the code is NaN, which is no name character.
+  // mutation-equivalent next-line EqualityOperator `p < text.length` -> `p <= text.length`: at the end the code is NaN, which is no name character.
+  while (p < text.length && isNameChar(text.charCodeAt(p))) p += 1;
   const name = text.slice(nameStart, p);
   const attributes: { name: string; value: string | null }[] = [];
-  for (;;) {
+  // mutation-equivalent next-line EqualityOperator `p < text.length` -> `p <= text.length`: at the end the gap is the position itself, so the tag is none either way.
+  while (p < text.length) {
     const gap = skipWhitespace(text, p);
     if (text.charAt(gap) === '>') return { name, closing, attributes, end: gap + 1 };
     if (!closing && text.startsWith('/>', gap)) return { name, closing, attributes, end: gap + 2 };
     if (closing || gap === p || !isAttributeStart(text.charCodeAt(gap))) return null;
     let q = gap + 1;
-    while (isAttributeChar(text.charCodeAt(q))) q += 1;
+    // mutation-equivalent next-line ConditionalExpression `q < text.length` -> `true`: past the end the code is NaN, which is no attribute character.
+    // mutation-equivalent next-line EqualityOperator `q < text.length` -> `q <= text.length`: at the end the code is NaN, which is no attribute character.
+    while (q < text.length && isAttributeChar(text.charCodeAt(q))) q += 1;
     const attribute: { name: string; value: string | null } = { name: text.slice(gap, q), value: null };
     attributes.push(attribute);
     const equals = skipWhitespace(text, q);
@@ -158,6 +169,7 @@ export function readTag(text: string, at: number): Tag | null {
       p = v;
     }
   }
+  return null;
 }
 
 /** Past the spaces and tabs at `at`, with one line ending among them at most. */

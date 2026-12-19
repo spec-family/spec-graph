@@ -11,6 +11,31 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Changed
+
+- **A `slug:` that only repeats the file's name no longer silences
+  `slug-read-as-number`.** `peps/pep-0008.md` with `slug: pep-0008` took
+  `PEP-0008` as a number the file declared, and the rule said nothing,
+  though the same file with no front matter warns. A `slug:` is a URL
+  segment: where it repeats a name the number was read from, it says no
+  more than the name did, and the rule speaks as it does without it. The
+  id is unchanged. A `slug:` that is not the name, one that repeats a name
+  whose number came from the title, any other key of an id (`id:`,
+  `number:`, `adr:` and the rest) and a directive's `id` silence it as
+  before. Upgrading: such a file now warns, which fails a `--strict` run;
+  `id: pep-0008` names it by its file, and `id: PEP-0008` keeps the
+  number.
+
+### Fixed
+
+- **A region left out for a duplicate id is called a region.** The parse
+  problem that names it, which `--verbose` lists where `duplicate-id` is
+  off or silenced and the JSON's `problems` always keep, said "this file is
+  left out of the graph" for a region too. It says "this region" now, as the
+  finding already did.
+
 ## 0.30.0
 
 A file's name is read as spec-core's `records` reads it, so a dated record

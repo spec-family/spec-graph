@@ -269,6 +269,12 @@ describe('slug-read-as-number', () => {
     ]);
   });
 
+  it('is reported where a `slug:` only repeats the name: a URL segment declares no number', async () => {
+    expect(await findings({ 'peps/pep-0008.md': '---\nslug: pep-0008\n---\n\n# Style\n' }, 'slug-read-as-number')).toEqual([
+      'peps/pep-0008.md:1 named "pep-0008", it is read as PEP-0008 from its name, a number of no known family of documents',
+    ]);
+  });
+
   it('is reported for the file the graph keeps, and a second read as the same number is left out for it', async () => {
     const { diagnostics } = await analyse({ 'docs/rules/oauth2-login.md': '# Login\n', 'docs/notes/auth-sessions.md': '# OAuth2 sessions\n' });
     expect(diagnostics.map((d) => `${d.rule} ${d.at.file}`)).toEqual(['duplicate-id docs/notes/auth-sessions.md', 'slug-read-as-number docs/rules/oauth2-login.md']);
@@ -290,6 +296,17 @@ describe('slug-read-as-number', () => {
       { 'docs/notes/use-postgres.md': '# ADR-0007: Use Postgres\n' },
       // A family's number the file declares is meant.
       { 'peps/pep-0008.md': '---\nid: PEP-0008\n---\n\n# Style\n' },
+      // And a `slug:` that is not the name gives the graph its own number.
+      { 'docs/rules/oauth2-login.md': '---\nslug: pep-0008\n---\n\n# Login\n' },
+      // A family's key states a number, the name's spelling or not, and so
+      // does a `slug:` beside it.
+      { 'peps/pep-0008.md': '---\nnumber: pep-0008\n---\n\n# Style\n' },
+      { 'peps/pep-0008.md': '---\nnumber: pep-0008\nslug: pep-0008\n---\n\n# Style\n' },
+      // Where the number is the title's, a `slug:` that repeats the stem
+      // gives the graph PHASE-1, which neither the name nor the title gave.
+      { 'docs/notes/phase-1.md': '---\nslug: phase-1\n---\n\n# OAuth2 sessions\n' },
+      // And one that repeats a name with no number at all, as a static site writes it.
+      { 'docs/guide/getting-started.md': '---\nslug: getting-started\n---\n\n# Getting started\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: oauth2-login\n---\n\n# Login\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: OAUTH-2\n---\n\n# Login\n' },
       { 'docs/notes/auth-sessions.md': '---\nid: auth-sessions\n---\n\n# OAuth2 sessions\n' },
@@ -497,7 +514,7 @@ describe('a specification left out for its id (D5)', () => {
 
   it('is a finding at a region left out, named as one', async () => {
     const register = ['# Register', '', '## REQ-1: First', '', '**Status:** accepted', '', '## REQ-1: Again', '', '**Status:** accepted', ''].join('\n');
-    const { diagnostics } = await analyse({ 'docs/register.md': register });
+    const { diagnostics, corpus } = await analyse({ 'docs/register.md': register });
     expect(diagnostics.map((d) => [d.rule, d.at.span.start.line, d.message, d.hint, d.target])).toEqual([
       [
         'duplicate-id',
@@ -506,6 +523,10 @@ describe('a specification left out for its id (D5)', () => {
         'rename one of the two, or declare an id of its own for this region',
         'docs/register.md:7',
       ],
+    ]);
+    // And the notice that names it where the rule is off says so too.
+    expect(corpus.problems.filter((p) => p.leftOut === true).map((p) => `${p.at.span.start.line} ${p.message}`)).toEqual([
+      '7 duplicate document id "REQ-1", already declared by docs/register.md, so this region is left out of the graph: nothing in it is checked',
     ]);
   });
 

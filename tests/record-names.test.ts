@@ -298,6 +298,15 @@ describe('slug-read-as-number', () => {
       { 'peps/pep-0008.md': '---\nid: PEP-0008\n---\n\n# Style\n' },
       // And a `slug:` that is not the name gives the graph its own number.
       { 'docs/rules/oauth2-login.md': '---\nslug: pep-0008\n---\n\n# Login\n' },
+      // A family's key states a number, the name's spelling or not, and so
+      // does a `slug:` beside it.
+      { 'peps/pep-0008.md': '---\nnumber: pep-0008\n---\n\n# Style\n' },
+      { 'peps/pep-0008.md': '---\nnumber: pep-0008\nslug: pep-0008\n---\n\n# Style\n' },
+      // Where the number is the title's, a `slug:` that repeats the stem
+      // gives the graph PHASE-1, which neither the name nor the title gave.
+      { 'docs/notes/phase-1.md': '---\nslug: phase-1\n---\n\n# OAuth2 sessions\n' },
+      // And one that repeats a name with no number at all, as a static site writes it.
+      { 'docs/guide/getting-started.md': '---\nslug: getting-started\n---\n\n# Getting started\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: oauth2-login\n---\n\n# Login\n' },
       { 'docs/rules/oauth2-login.md': '---\nid: OAUTH-2\n---\n\n# Login\n' },
       { 'docs/notes/auth-sessions.md': '---\nid: auth-sessions\n---\n\n# OAuth2 sessions\n' },

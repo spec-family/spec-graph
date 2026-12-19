@@ -301,7 +301,7 @@ describe('a tag', () => {
     expect(read('</x-note \n>')).toEqual({ name: 'x-note', closing: true, attributes: [], end: 11 });
     expect(read('<span\n id = "a>b"\n>')?.attributes).toEqual([{ name: 'id', value: 'a>b' }]);
     expect(read('<a _b:c.d-e=1>')?.attributes).toEqual([{ name: '_b:c.d-e', value: '1' }]);
-    for (const text of ['<', '<1a>', '<a', '<a id="x>', "<a id='x>", '<a id=>', '<a id=a"b>', '<a"x">', '<a-b id="x"x>', '</a id="x">', '<a\n\nid="x">', '<a .b>', '<a/ >', '</a/>', '<a id=`x`>']) {
+    for (const text of ['<', '<1a>', '<a', '<a b', '<a b=x', '<a id="x>', "<a id='x>", '<a id=>', '<a id=a"b>', '<a"x">', '<a-b id="x"x>', '</a id="x">', '<a\n\nid="x">', '<a .b>', '<a/ >', '</a/>', '<a id=`x`>']) {
       expect(read(text), text).toBeNull();
     }
   });

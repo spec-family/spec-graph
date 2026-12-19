@@ -15,15 +15,18 @@ records.
 
 ### Changed
 
-- **A `slug:` that only repeats the file's name declares no number.**
-  `peps/pep-0008.md` with `slug: pep-0008` took `PEP-0008` as a number the
-  file declared, and `slug-read-as-number` said nothing, though the same
-  file with no front matter warns. A `slug:` is a URL segment: where it is
-  the name, it says no more than the name did, and the rule speaks as it
-  does without it. A `slug:` that is not the name, an `id:` and a
-  directive's `id` declare their number as before. Upgrading: such a file
-  now warns, which fails a `--strict` run; `id: pep-0008` names it by its
-  file, and `id: PEP-0008` keeps the number.
+- **A `slug:` that only repeats the file's name no longer silences
+  `slug-read-as-number`.** `peps/pep-0008.md` with `slug: pep-0008` took
+  `PEP-0008` as a number the file declared, and the rule said nothing,
+  though the same file with no front matter warns. A `slug:` is a URL
+  segment: where it repeats a name the number was read from, it says no
+  more than the name did, and the rule speaks as it does without it. The
+  id is unchanged. A `slug:` that is not the name, one that repeats a name
+  whose number came from the title, any other key of an id (`id:`,
+  `number:`, `adr:` and the rest) and a directive's `id` silence it as
+  before. Upgrading: such a file now warns, which fails a `--strict` run;
+  `id: pep-0008` names it by its file, and `id: PEP-0008` keeps the
+  number.
 
 ### Fixed
 

@@ -155,8 +155,8 @@ every tool of the family
   family's prefix and a number, `rfc-2119-notes.md`, is that number and has
   no escape. A numbered record of a family not among them, `pep-0008.md`,
   still warns, and so does one whose `slug: pep-0008` only repeats its
-  name, a URL segment that declares nothing; `id: PEP-0008` keeps its
-  number.
+  name, since a URL segment says no more than the name did; `id: PEP-0008`
+  or `number: pep-0008` keeps its number.
 - **A heading that is a whole slug holds no number.** `## oauth2-login` is
   a rule's name, not `OAUTH-2`: it is no region however its status reads,
   and `# adr-0007` names no `ADR-0007`. `## ADR-0007: Sharding` is read as

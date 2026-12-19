@@ -143,6 +143,13 @@ export interface IdentityInput {
    * Read only with a `declaredId`. Default false.
    */
   readonly declaresName?: boolean | undefined;
+  /**
+   * Whether `declaredId` was written as the front matter's `slug:`, with no
+   * other key of an id beside it. A URL segment that repeats the file's name
+   * says no more than the name did. Read only with a `declaredId`. Default
+   * false.
+   */
+  readonly declaresSlug?: boolean | undefined;
 }
 
 /** An id has to be a name. Punctuation alone is what a bad parse leaves behind. */
@@ -318,12 +325,14 @@ export function identify(input: IdentityInput): DocumentIdentity {
   // escape would take it back and has not, and where the graph used it,
   // which is wherever the file declares no number: the name's number, from
   // its stem or its title, is then the first candidate. A number the file
-  // declares is meant, unless the declaration only repeats the name: an `id`
-  // that does is the escape, and anything else says no more than the name
-  // did. `slug: pep-0008` in `pep-0008.md`, a URL segment, gives the number
-  // the name gave, and the rule speaks as it would without it.
-  const slugNumber: SlugNumber | null =
-    slug !== null && !slug.escaped && (declared === null || declaredId === stem) ? { name: slug.name, from: slug.from } : null;
+  // declares is meant, unless it is a `slug:` that only repeats a stem the
+  // number was read from: `slug: pep-0008` in `pep-0008.md`, a URL segment,
+  // gives the number the name gave, and the rule speaks as it would without
+  // it. An `id` that repeats the name is the escape, and a family's key
+  // states a number. Where the number is the title's, a `slug: phase-1`
+  // that repeats the stem gives the graph PHASE-1, which the name never had.
+  const repeatsName = input.declaresSlug === true && declaredId === stem && slug?.from === 'stem';
+  const slugNumber: SlugNumber | null = slug !== null && !slug.escaped && (declared === null || repeatsName) ? { name: slug.name, from: slug.from } : null;
   const unrealDate = reading?.kind === 'dated' && !reading.real ? { name: stem, date: reading.date } : null;
 
   return { id, family, number, aliases: [...aliases], slugNumber, unrealDate };

@@ -100,24 +100,77 @@ export function compareVersions(a: Version, b: Version): number {
 }
 
 /**
+ * Whether each rule's finding can change what `check --release` answers
+ * (ADR-0032, amended 2026-12-19): `true` where the finding is the one word
+ * that a row of a configured register is left out of `registers[].open`, is
+ * held to another release than its status cell writes, or is a row the
+ * release waits on. Lowered, such a finding lets a release pass over a row
+ * nobody closed, so the configuration cannot lower it there and no baseline
+ * holds it. Every rule is named, so a new one cannot be added without saying
+ * which it is: `RELEASE_RULES` and `RELEASE_SEVERITIES` are read from here.
+ */
+export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
+  'ghost-handover': false,
+  'stale-premise': false,
+  'broken-reference': false,
+  'reference-outside-corpus': false,
+  'ambiguous-reference': false,
+  // A row left out for its id is `duplicate-key`'s, and a register's own
+  // file left out for its id keeps its rows.
+  'duplicate-id': false,
+  'slug-read-as-number': false,
+  'circular-delegation': false,
+  'orphaned-obligation': false,
+  'live-supersession': false,
+  'unreciprocated-supersession': false,
+  'state-conflict': false,
+  'self-reference': false,
+  'unknown-relation-key': false,
+  'unevidenced-completion': false,
+  'premature-completion': false,
+  'unknown-commit': false,
+  // The second row given a key is left out of the graph, and so of the open
+  // rows: the release cannot wait on it.
+  'duplicate-key': true,
+  // A status no word names is open, and its row is held to its target.
+  'unknown-register-status': false,
+  // What a closed row lacks: whether a row is closed is its status word's,
+  // which the configuration states (ADR-0027).
+  'incomplete-register-row': false,
+  'mismatched-row-anchor': false,
+  // A target that does not read is no target: its row is held to no release,
+  // or to the first target that reads.
+  'malformed-release-target': true,
+  // The open rows the release waits on.
+  'unmet-release-target': true,
+  'incomplete-protocol': false,
+  'undated-result': false,
+  'target-without-protocol': false,
+  'unrecorded-figure': false,
+  'missing-path': false,
+  'missing-import': false,
+  'missing-command': false,
+});
+
+const GATE_RULES = (Object.keys(RELEASE_GATE) as RuleId[]).filter((rule) => RELEASE_GATE[rule]);
+
+/**
  * The findings that decide a `check --release` run, which no baseline holds
  * there: a warning a plain check recorded must not let a tag pass
- * (ADR-0032, amended 2026-12-05).
+ * (ADR-0032, amended 2026-12-05 and 2026-12-19).
  */
-export const RELEASE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(['unmet-release-target', 'malformed-release-target']);
+export const RELEASE_RULES: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(GATE_RULES);
 
 /**
  * The severities a `check --release` run sets over strict and the
- * configuration: the release a malformed target names cannot be read, so it
- * fails the run whatever its row's status, and a row the release waits on
- * fails it whatever the configuration says, since the gate is the one step
- * that file must not switch off. Only a `--rule` typed for that run says
- * otherwise (ADR-0032, amended 2026-12-05 and 2026-12-19).
+ * configuration: each finding that decides the run is an error there,
+ * whatever that file says, since the gate is the one step it must not loosen.
+ * Only a `--rule` typed for that run says otherwise (ADR-0032, amended
+ * 2026-12-05 and 2026-12-19).
  */
-export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = {
-  'unmet-release-target': 'error',
-  'malformed-release-target': 'error',
-};
+export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = Object.freeze(
+  Object.fromEntries(GATE_RULES.map((rule): [RuleId, Severity] => [rule, 'error'])),
+);
 
 /** A release that is a major one: `X.0.0` with `X` at least 1. A 0.x release never is. */
 export const isMajor = (version: Version): boolean => version.major >= 1 && version.minor === 0 && version.patch === 0;

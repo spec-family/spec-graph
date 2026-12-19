@@ -15,19 +15,25 @@ records.
 
 ### Changed
 
-- **The configuration cannot switch the release gate off** (ADR-0032,
-  amended 2026-12-19). Under `check --release`, `unmet-release-target` is
-  an error whatever `strict` and the configuration's `severities` say, as
-  `malformed-release-target` already was. `"severities":
+- **The configuration cannot loosen the release gate** (ADR-0032,
+  amended 2026-12-19). Every rule now says whether its finding can change
+  what `check --release` answers, and the rules that can are read from that
+  classification rather than listed by hand: `unmet-release-target`,
+  `malformed-release-target` and `duplicate-key`. Under `check --release`
+  each is an error whatever `strict` and the configuration's `severities`
+  say, and no baseline holds one there. `"severities":
   { "unmet-release-target": "off" }` in `.spec-graph.json`, or `warn` or
-  `info`, made a release run exit 0 over a row the release waited on. A
-  `--rule unmet-release-target=...` typed for the run still sets it, and an
-  ordinary `check` is unchanged.
-  Upgrading: a repository whose configuration lowers
-  `unmet-release-target` now fails `check --release` on each open row the
-  release waits on. Close or retarget those rows, or, to keep the gate
-  lowered on purpose, pass `--rule unmet-release-target=warn` in the
-  release step itself.
+  `info`, made a release run exit 0 over a row the release waited on, and
+  so did `duplicate-key` lowered over a second row given a key, which the
+  graph leaves out of the open rows. A `--rule <rule>=...` typed for the run
+  still sets each, and an ordinary `check` is unchanged.
+  Upgrading: `check --release` now fails where the configuration lowers
+  `unmet-release-target`, on each open row the release waits on, and where
+  it lowers `duplicate-key` or a baseline holds it, on each key given to a
+  second row. `malformed-release-target` was forced already. Close or
+  retarget those rows and give each row a key of its own, or, to keep a
+  rule lowered on purpose, pass `--rule <rule>=warn` in the release step
+  itself.
 
 ## 0.30.0
 

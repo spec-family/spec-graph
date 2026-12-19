@@ -88,7 +88,10 @@ its key as an anchor, `[refund-limit](review.md#refund-limit)`:
   changed; `commit`, the commit that changed it, looked for in git
   ([commits](claims-and-evidence.md#commits-looked-for-in-git)). A row that lacks one is
   `incomplete-register-row`.
-- A key given to two rows is `duplicate-key`, at the second.
+- A key given to two rows is `duplicate-key`, at the second, which the
+  graph leaves out. Under `--release` it is an error whatever `strict` and
+  `severities` say: the row is not among the open ones, so no release
+  would wait on it.
 - The rows still open, every status without `closes`, are counted per
   register in the report, listed under `--verbose`, and in JSON as
   `registers`.
@@ -136,8 +139,9 @@ A row can name the release it must be closed before, in its status cell:
 - `"untargeted": "major"` in `registers` makes each open row with no target
   block the next major release, `X.0.0` with `X` at least 1. A 0.x release
   is never a major one. An ordinary `check` lists those rows too.
-- A `--release` run holds no baseline over either release finding: a
-  warning a plain `check` recorded is still reported there. The entry is
+- A `--release` run holds no baseline over a finding that decides it,
+  `unmet-release-target`, `malformed-release-target` or `duplicate-key`:
+  one a plain `check` recorded is still reported there. The entry is
   still spent, so `--ratchet` does not call it stale.
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside

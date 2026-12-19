@@ -111,22 +111,44 @@ recorded in a baseline was forgiven in the release run too.
 - **Position**: a target counts anywhere in the status cell, after a link or
   other text as well as straight after the status word.
 
-*Amended 2026-12-19.* **The configuration cannot switch the gate off.** A
-consumer's review of its own release step found that
+*Amended 2026-12-19.* **The configuration cannot loosen the release
+gate.** A consumer's review of its own release step found that
 `"severities": { "unmet-release-target": "off" }` in `.spec-graph.json`, or
 `warn` or `info`, made `check --release` exit 0 over a row the release
 waited on: the amendment above forced only `malformed-release-target`, and
 the configuration's `severities` are read before the command line. A step
 that runs `check --release "$TAG"` on the tagged commit reads that commit's
-configuration, so a change to one file turned the gate into a pass.
+configuration, so a change to one file turned the gate into a pass. Review
+of that fix found a second rule by hand: a row given a key another row has
+is left out of the graph, `duplicate-key` is the one word that says so, and
+with it lowered the release passed with the row's register at 0 open. A list
+of the rules the gate holds would miss the next one, so the rules are read
+from a classification of every rule.
 
-- **Under `check --release`, `unmet-release-target` is an error** whatever
-  `strict` or the configuration's `severities` say, as
-  `malformed-release-target` is. A `--rule unmet-release-target=...` typed
-  for that run still sets it: the command line is the release step's own,
-  and a lowered gate there is written where the step is reviewed. An
-  ordinary `check` is unchanged, since the rule never fires outside
-  `--release`.
+- **Every rule says whether its finding decides a release.** A finding
+  decides one where it is the one word that a row of a configured register
+  is left out of what `registers[].open` counts, is held to another release
+  than its status cell writes, or is a row the release waits on: lowered,
+  it lets the release pass over a row nobody closed. `RELEASE_GATE` in
+  `src/registers.ts` names every rule, the type checker refuses a rule it
+  leaves out, and a test walks every rule id. The rules the gate holds are
+  read from it, as of this amendment:
+  - `unmet-release-target`, a row the release waits on;
+  - `malformed-release-target`, a target that does not read, so its row is
+    held to no release or to the first target that reads;
+  - `duplicate-key`, the second row given a key, left out of the open rows.
+- **Under `check --release`, each of them is an error** whatever `strict`
+  or the configuration's `severities` say, and no baseline holds one there,
+  as the amendment above held the first two. A `--rule <rule>=...` typed for
+  that run still sets it: the command line is the release step's own, and a
+  lowered gate there is written where the step is reviewed. An ordinary
+  `check` is unchanged.
+- **The rest leave every row counted as its register writes it.** A row
+  whose status no word names is open and held to its target
+  (`unknown-register-status`); what a closed row lacks
+  (`incomplete-register-row`) leaves it closed, as its status word says; a
+  row left out for its key is `duplicate-key`'s and never `duplicate-id`'s,
+  and a register's own file left out for its id keeps its rows.
 - **What `closes` says is not second-guessed.** A configuration whose
   `statuses` make a word such as `open` close a row passes that row in a
   release run, as it does in an ordinary one. Which words close a row is the
@@ -147,6 +169,11 @@ configuration, so a change to one file turned the gate into a pass.
 - **Reading the release from `package.json` or a tag**: the gate's version is
   the one the release is about to get, which only the caller knows. CI passes
   its tag.
+- **A list of the rules the configuration cannot lower** (2026-12-19):
+  `duplicate-key` was found by hand after `unmet-release-target`, and a
+  rule added later would be found the same way or not at all. A
+  classification the type checker holds for every rule asks the question
+  of each new one.
 
 ## Consequences
 

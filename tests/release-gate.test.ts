@@ -8,7 +8,7 @@ import { EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
 import { MAX_FILE_SIZE } from '../src/glob.js';
 import { createRegisterCheck, parseRelease, RELEASE_GATE, RELEASE_RULES, RELEASE_SEVERITIES, type RegisterCheck } from '../src/registers.js';
 import { RULE_IDS } from '../src/rules.js';
-import { analyse, analyseSources } from '../src/runner.js';
+import { analyse, analyseSources, unlistedRegisters } from '../src/runner.js';
 import type { RegistersConfig } from '../src/types.js';
 
 /**
@@ -464,6 +464,14 @@ describe('a register the release gates and the run makes no document of', () => 
     });
   });
 
+  it('names each directory it could not list that a pattern reaches beneath, and the root as .', () => {
+    // The walk that could not list them is POSIX-only to test; what it makes of them is not.
+    expect(unlistedRegisters(['docs/**/review.md', '!docs/old/**'], ['', 'docs/locked', 'docs/old', 'notes'])).toEqual([
+      { reason: 'unreadable', path: '.', listing: true },
+      { reason: 'unreadable', path: 'docs/locked', listing: true },
+    ]);
+  });
+
   it('finds no directory it could not list under a root that is not there', async () => {
     const root = `tests/fixtures/.tmp/release-gate-unread-nowhere-${process.pid}`;
     await rm(root, { recursive: true, force: true });
@@ -499,6 +507,14 @@ describe('a register the release gates and the run makes no document of', () => 
       // Outside the configuration's own scope, what the run's paths reach is
       // no reason to stay quiet: the configuration alone leaves it out.
       expect(await found({ patterns: ['docs/**/*.md'], scope: { patterns: ['notes/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
+      // One of the scope's walks reaching it is enough, whatever orientation's reaches.
+      expect(await found({ orientation: { files: ['AGENTS.md'] }, scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md']);
+      // Outside a release run's account, its verdict reads it: a leg left open
+      // fails the run with no finding at error, as a configuration that
+      // lowers the leg's rule leaves it.
+      const lowered = await analyse({ ...options, ...release, ignore: [], registers: { ...CONFIG, files: ['docs/review.md'] }, severities: { 'unmet-release-target': 'warn' } });
+      expect([lowered.ok, lowered.summary.errors, lowered.account?.passed]).toEqual([false, 0, false]);
+      expect(await analyse({ root, ignore: [] })).not.toHaveProperty('account');
       expect(await found({ ...release, configFile: 'package.json' })).toEqual(['docs/review.md docs/review.md', 'package.json docs/nope.md']);
 
       // The walk for what is there follows no link; a run that follows one

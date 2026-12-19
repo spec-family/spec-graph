@@ -221,6 +221,7 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
 
   const registers = options.registers;
   const unlisted: string[] = [];
+  // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: a bare name in an ignore prunes directories of that name, which none holds a space in.
   const ignore = options.ignore ?? [];
   const reach = [patterns, ...(options.orientation === undefined ? [] : [options.orientation.files])];
   const unreadRegisters =
@@ -256,8 +257,8 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
             givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
           },
         )
-          .concat(unlisted.filter((directory) => mayHoldBeneath(registers.files, directory)).map((path): UnreadRegister => ({ reason: 'unreadable', path: path.length === 0 ? '.' : path, listing: true })))
-          .filter(inScope(options, reach));
+          .concat(unlistedRegisters(registers.files, unlisted))
+          .filter(inScope(options, reach, ignore));
 
   return finish(
     analyseExtracted(extracted, {
@@ -347,12 +348,22 @@ function findUnreadRegisters(
       if (run.oversized.has(path)) return { reason: 'size', path, limit: run.limit };
       if (!run.walked.has(path)) {
         const directory = skippedDirectory(path);
+        // mutation-equivalent next-line ConditionalExpression `directory !== null` -> `true`: where it is null, either answer of givesBack gives null.
         return { reason: 'left-out', path, directory: directory !== null && run.givesBack(path, directory) ? directory : null };
       }
       if (!run.read.has(path)) return { reason: 'unreadable', path };
       return { reason: 'no-document', path };
     });
   return [...unmatched, ...unread];
+}
+
+/**
+ * The directories the registers walk could not list that a pattern of
+ * `registers.files` reaches beneath: each may hold a register the release
+ * gates none of the rows of, so each is unread. The root is named `.`.
+ */
+export function unlistedRegisters(files: readonly string[], unlisted: readonly string[]): UnreadRegister[] {
+  return unlisted.filter((directory) => mayHoldBeneath(files, directory)).map((path) => ({ reason: 'unreadable', path: path.length === 0 ? '.' : path, listing: true }));
 }
 
 /** The first directory on a path that the walk skips by default, or `null`. */
@@ -369,12 +380,12 @@ function skippedDirectory(path: string): string | null {
  * that run was not asked about, so `check docs/one.md` does not warn of
  * every other register.
  */
-function inScope(options: AnalyseOptions, reach: readonly (readonly string[])[]): (entry: UnreadRegister) => boolean {
+function inScope(options: AnalyseOptions, reach: readonly (readonly string[])[], ignore: readonly string[]): (entry: UnreadRegister) => boolean {
   if (options.release) return () => true;
   const scope = options.scope;
   const reaches =
     scope === undefined
-      ? reach.map((list) => createWalkMatcher(list, options.ignore ?? []))
+      ? reach.map((list) => createWalkMatcher(list, ignore))
       : [scope.patterns, ...reach.slice(1)].map((list) => createWalkMatcher(list, scope.ignore));
   return (entry) => entry.reason !== 'left-out' || !reaches.some((reaches) => reaches(entry.path));
 }
@@ -881,5 +892,6 @@ export function withDiagnostics(result: AnalysisResult, diagnostics: readonly Di
  * hides one moves the report and not the release (ADR-0035).
  */
 function verdict(errors: number, release: unknown, account: ReleaseAccount | undefined): boolean {
+  // mutation-equivalent next-line OptionalChaining `account?.passed` -> `account.passed`: a run is told a release only where it configures registers, and there it always makes an account.
   return errors === 0 && (release === null || account?.passed !== false);
 }

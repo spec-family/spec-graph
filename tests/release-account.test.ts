@@ -301,9 +301,13 @@ describe('the uncounted leg', () => {
   });
 
   it('gives an unread register no line of its own, and lists a register with no register table as unread (L1)', () => {
-    const account = accountOf([{ path: 'review.md', text: ['# Review', '', '| Kye | Problem | Stauts |', '| :--- | :--- | :--- |', '| `b` | Again. | open (before v0.6.0) |', ''].join('\n') }]);
+    const misspelt = [{ path: 'review.md', text: ['# Review', '', '| Kye | Problem | Stauts |', '| :--- | :--- | :--- |', '| `b` | Again. | open (before v0.6.0) |', ''].join('\n') }];
+    const account = accountOf(misspelt);
     expect(account.unread).toEqual([{ reason: 'no-table', path: 'review.md' }]);
     expect(account.uncounted).toEqual([]);
+    // The finding is the account's: a run told no unread register finds this one.
+    const result = analyseSources(misspelt, { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
+    expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file} ${d.target}`)).toEqual(['unread-register review.md review.md']);
     // A file that is no register is not accounted.
     expect(accountOf([{ path: 'notes.md', text: '| a |\n| - |\n| TBD |\n' }, { path: 'review.md', text: CLOSED }]).passed).toBe(true);
   });
@@ -340,6 +344,8 @@ describe('the verdict', () => {
       registers: createRegisterCheck(CONFIG)!,
     });
     expect([plain.account?.passed, plain.account?.blocking, plain.diagnostics.map((d) => `${d.rule} ${d.severity}`)]).toEqual([false, [], ['uncounted-register-row warn']]);
+    // A run told no waiver waives nothing.
+    expect([result.account?.waived, plain.account?.waived]).toEqual([[], []]);
   });
 
   it('passes a leg a typed --rule waived, and only that one', () => {

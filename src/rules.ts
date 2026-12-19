@@ -1248,13 +1248,14 @@ function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): r
   switch (entry.reason) {
     case 'left-out': {
       if (entry.directory === null) return ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it'];
-      // A register under node_modules or vendor is a dependency's, and the
-      // project's own patterns take it out: giving the directory back reads
-      // every package in it.
-      const dependency = entry.directory === 'node_modules' || entry.directory === 'vendor';
+      // A register under a directory the walk skips is most often a
+      // dependency's or a built copy of one of the project's own, and giving
+      // the directory back reads every file in it as a document. The
+      // pattern names the directory skipped on this path, so it takes this
+      // register out whichever directory that is.
       return [
         `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
-        `${dependency ? `add "!**/${entry.directory}/**" to "registers.files" where it is not a register of yours, or ` : ''}give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
+        `add "!**/${entry.directory}/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
       ];
     }
     case 'size':

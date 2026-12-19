@@ -36,7 +36,9 @@ below that can is listed under Changed, with what to do.
   or a directory listing that failed, `@spec-ignore`, or no table under a
   register's header - and each pattern that matches no register, at the
   configuration file. Where a directory skipped by default is what leaves
-  a register out, and only there, the hint names `--ignore "!<directory>"`.
+  a register out, and only there, the hint names `!**/<directory>/**` for
+  `registers.files`, which keeps it out, and `--ignore "!<directory>"`,
+  which gives the directory back.
   A link is not followed, so a register reached only through one is not
   there: a pattern that names it alone matches no register, and a glob
   that matches another register as well, such as `docs/**/review.md`,
@@ -92,10 +94,13 @@ below that can is listed under Changed, with what to do.
   correct `registers.files` and the header, give each row a key of its own
   and no placeholder, close an open comment above a table, and move a
   table that is no register's out of the register file. A pattern led by
-  `**`, such as `**/review.md`, now matches under `node_modules/` and
-  `vendor/` at any depth: keep a dependency's files out with
-  `!**/node_modules/**` and `!**/vendor/**` in `registers.files`, not with
-  the `--ignore` the hint names, which has the run read every package. A
+  `**`, such as `**/review.md`, now matches at any depth under
+  `node_modules/`, `vendor/`, `build/`, `dist/` and the other directories
+  the walk skips by default: keep a dependency's files or a built copy out
+  with `!**/<directory>/**` in `registers.files`, such as
+  `!**/node_modules/**` or `!**/dist/**`, as the hint names it, not with
+  the `--ignore` it names beside it, which has the run read every file in
+  the directory. A
   release step that must pass over a part of the account passes
   `--rule <rule>=off` itself, which JSON `account.waived` lists; the
   configuration waives nothing. A row `duplicate-key` leaves out still

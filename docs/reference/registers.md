@@ -167,8 +167,10 @@ A row can name the release it must be closed before, in its status cell:
   through one is not there: a pattern that names it alone matches no
   register, and a glob that matches another register as well, such as
   `docs/**/review.md`, passes over it. A pattern led by `**` reaches into
-  `node_modules/` and `vendor/`: keep a dependency's files out with
-  `!**/node_modules/**` and `!**/vendor/**` in `registers.files`.
+  `node_modules/`, `vendor/`, `build/`, `dist/` and every other directory
+  the walk skips by default: keep a dependency's files or a built copy out
+  with `!**/<directory>/**` in `registers.files`, such as
+  `!**/node_modules/**` or `!**/dist/**`, which the finding's hint names.
 - A table line is read as a plain reader reads one, knowing nothing of
   comments or fences: a row of `|`, `-`, `:` and spaces under a line that
   is not blank opens a table, and every line after it to a blank line is a

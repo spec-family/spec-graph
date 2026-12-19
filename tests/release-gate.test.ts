@@ -243,7 +243,7 @@ describe('a register the release gates and the run makes no document of', () => 
           unread(
             'docs/build/review.md',
             'the run leaves it out: it is under build/, a directory the walk skips by default',
-            'give the directory back with --ignore "!build", or "!build" in "ignore"',
+            'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!build", or "!build" in "ignore"',
           ),
         ],
       ]);
@@ -316,7 +316,7 @@ describe('a register the release gates and the run makes no document of', () => 
       const built = registers('docs/review.md', 'build/ledger.md');
       const named: Checked = [
         EXIT_FAILED,
-        [unread('build/ledger.md', 'the run leaves it out: it is under build/, a directory the walk skips by default', 'give the directory back with --ignore "!build", or "!build" in "ignore"')],
+        [unread('build/ledger.md', 'the run leaves it out: it is under build/, a directory the walk skips by default', 'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!build", or "!build" in "ignore"')],
       ];
       expect(await run(built)).toEqual(named);
       expect(await run({ ...built, patterns: ['docs/**/*.md'] })).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
@@ -326,7 +326,7 @@ describe('a register the release gates and the run makes no document of', () => 
     });
   });
 
-  it('leads with the pattern that takes a dependency back, for a register under node_modules', async () => {
+  it('leads with the pattern that keeps out a register under any directory the walk skips, nested as deep as it is', async () => {
     await inRepository('node-modules', async (run, root) => {
       await writeFile(`${root}/docs/review.md`, CLOSED);
       await mkdir(`${root}/packages/a/node_modules/kit`, { recursive: true });
@@ -356,6 +356,20 @@ describe('a register the release gates and the run makes no document of', () => 
         ],
       ]);
       expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**'))).toEqual([EXIT_OK, []]);
+      // A built copy of the project's own register, under dist/, is kept out the same way (L1).
+      await mkdir(`${root}/packages/a/dist/docs`, { recursive: true });
+      await writeFile(`${root}/packages/a/dist/docs/review.md`, OPEN);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'packages/a/dist/docs/review.md',
+            'the run leaves it out: it is under dist/, a directory the walk skips by default',
+            'add "!**/dist/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!dist", or "!dist" in "ignore"',
+          ),
+        ],
+      ]);
+      expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**', '!**/dist/**'))).toEqual([EXIT_OK, []]);
     });
   });
 

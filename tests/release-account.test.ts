@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { EXIT_FAILED, EXIT_OK, main } from '../src/cli.js';
-import { createWalkMatcher, mayHoldBeneath } from '../src/glob.js';
+import { createWalkMatcher, DEFAULT_IGNORED_DIRECTORIES, mayHoldBeneath } from '../src/glob.js';
 import { scanMarkdown } from '../src/markdown.js';
 import { createRegisterCheck, parseRelease } from '../src/registers.js';
 import { ACCOUNT_RULES, opensBlock, readTableLines, releaseAccount } from '../src/release-account.js';
@@ -415,6 +415,22 @@ describe('the uncounted leg', () => {
     const notes = { path: 'notes.md', text: ['# Notes', '', ...HEADER, '| `a` | Over. | done |', '| `a` | Again. | done |', ''].join('\n') };
     const result = analyseSources([notes, { path: 'review.md', text: CLOSED }], { registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))! });
     expect(result.diagnostics.map((d) => `${d.rule} ${d.at.file}:${d.at.span.start.line}`)).toEqual(['duplicate-id notes.md:6']);
+  });
+
+  it('keeps out a register under each directory the walk skips by the pattern its hint names, and keeps every other register (L1)', () => {
+    for (const directory of DEFAULT_IGNORED_DIRECTORIES.filter((name) => !['.git', '.hg', '.svn'].includes(name))) {
+      const path = `packages/a/${directory}/docs/review.md`;
+      const [finding] = analyseSources([], {
+        registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
+        unreadRegisters: [{ reason: 'left-out', path, directory }],
+      }).diagnostics;
+      const pattern = /^add "([^"]*)" to "registers\.files" where it is not a register of yours, or /.exec(finding!.hint ?? '')?.[1];
+      expect(pattern).toBe(`!**/${directory}/**`);
+      const kept = createRegisterCheck({ ...CONFIG, files: ['**/review.md', pattern!] })!;
+      expect([path, `${directory}/review.md`, `a/b/${directory}/c/d/review.md`].filter(kept.isRegister)).toEqual([]);
+      const others = ['review.md', 'docs/review.md', `docs/${directory}x/review.md`, `docs/x${directory}/review.md`, `${directory}x/review.md`];
+      expect(others.filter(kept.isRegister)).toEqual(others);
+    }
   });
 
   it('says which directory the run could not list, apart from a register it could not read', () => {

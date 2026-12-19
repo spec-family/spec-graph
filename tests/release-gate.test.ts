@@ -307,6 +307,61 @@ describe('a register the release gates and the run makes no document of', () => 
       // Named for a directory the walk skips, and under none: the patterns leave it out.
       await writeFile(`${root}/docs/target`, CLOSED);
       expect(await run(registers('docs/review.md', 'docs/target'))).toEqual([EXIT_FAILED, [unread('docs/target', ...LEFT_OUT)]]);
+
+      // A directory the walk skips is named only where giving it back reads
+      // the register: not where the patterns never reach it, nor where an
+      // ignore, the configuration's or one typed, takes it out again.
+      await mkdir(`${root}/build`, { recursive: true });
+      await writeFile(`${root}/build/ledger.md`, register('| `ledger-limit` | Over. | done |'));
+      const built = registers('docs/review.md', 'build/ledger.md');
+      const named: Checked = [
+        EXIT_FAILED,
+        [unread('build/ledger.md', 'the run leaves it out: it is under build/, a directory the walk skips by default', 'give the directory back with --ignore "!build", or "!build" in "ignore"')],
+      ];
+      expect(await run(built)).toEqual(named);
+      expect(await run({ ...built, patterns: ['docs/**/*.md'] })).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run({ ...built, ignore: ['!build', 'build/**'] })).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run(built, 'check', '--release', '0.6.0', '--ignore', 'build/**')).toEqual([EXIT_FAILED, [unread('build/ledger.md', ...LEFT_OUT)]]);
+      expect(await run({ ...built, ignore: ['!build'] })).toEqual([EXIT_OK, []]);
+    });
+  });
+
+  it('leads with the pattern that takes a dependency back, for a register under node_modules', async () => {
+    await inRepository('node-modules', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      await mkdir(`${root}/packages/a/node_modules/kit`, { recursive: true });
+      await writeFile(`${root}/packages/a/node_modules/kit/review.md`, OPEN);
+      expect(await run(registers('**/review.md'))).toEqual([
+        EXIT_FAILED,
+        [
+          unread(
+            'packages/a/node_modules/kit/review.md',
+            'the run leaves it out: it is under node_modules/, a directory the walk skips by default',
+            'add "!**/node_modules/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!node_modules", or "!node_modules" in "ignore"',
+          ),
+        ],
+      ]);
+      // As the hint says, nested as deep as it is.
+      expect(await run(registers('**/review.md', '!**/node_modules/**'))).toEqual([EXIT_OK, []]);
+    });
+  });
+
+  it('warns in an ordinary check of what the configuration leaves out, and of nothing typed paths leave out', async () => {
+    await inRepository('typed', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      const config = registers('docs/review.md');
+      expect(await run(config, 'check', 'notes/plan.md')).toEqual([EXIT_OK, []]);
+      expect(await run(config, 'check', 'notes')).toEqual([EXIT_OK, []]);
+      // Typed narrowing is no scope of the configuration's, and a release
+      // reads every register all the same.
+      expect(await run(config, 'check', '--release', '0.6.0', 'notes/plan.md')).toEqual([EXIT_FAILED, [unread('docs/review.md', ...LEFT_OUT)]]);
+      // A typed ignore narrows as typed paths do.
+      expect(await run(config, 'check', '--ignore', 'docs/**')).toEqual([EXIT_OK, []]);
+      // The configuration's own ignore is its scope, typed paths or none.
+      const ignored = { ...config, ignore: ['docs/**'] };
+      const warned: Checked = [EXIT_OK, [{ ...unread('docs/review.md', ...LEFT_OUT), severity: 'warning' }]];
+      expect(await run(ignored, 'check')).toEqual(warned);
+      expect(await run(ignored, 'check', 'notes/plan.md')).toEqual(warned);
     });
   });
 
@@ -329,6 +384,28 @@ describe('a register the release gates and the run makes no document of', () => 
     await inRepository('unreadable', async (run, root) => {
       await chmod(`${root}/docs/review.md`, 0o000);
       expect(await run(registers('docs/review.md'))).toEqual([EXIT_FAILED, [unread('docs/review.md', 'the run could not read it', 'let the run read it')]]);
+    });
+  });
+
+  // Windows lists a directory whatever its mode says, and root lists every one.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('names a directory under a registers.files pattern the run could not list', async () => {
+    await inRepository('unlistable', async (run, root) => {
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      await mkdir(`${root}/docs/locked`, { recursive: true });
+      await writeFile(`${root}/docs/locked/review.md`, OPEN);
+      await chmod(`${root}/docs/locked`, 0o000);
+      try {
+        const unlisted = (path: string): Finding => ({
+          ...unread(path, 'the run could not list it', 'let the run list it'),
+          message: `${path} is a directory a pattern of "registers.files" reaches into, and the run could not list it, so the release gates no register in it`,
+        });
+        expect(await run(registers('docs/**/review.md'))).toEqual([EXIT_FAILED, [unlisted('docs/locked')]]);
+        // A directory no pattern reaches beneath is no register's.
+        expect(await run(registers('docs/review.md'))).toEqual([EXIT_OK, []]);
+        expect(await run(registers('docs/**/review.md', '!docs/locked/**'))).toEqual([EXIT_OK, []]);
+      } finally {
+        await chmod(`${root}/docs/locked`, 0o700);
+      }
     });
   });
 
@@ -355,6 +432,9 @@ describe('a register the release gates and the run makes no document of', () => 
     await inRepository('no-register', async (run, root) => {
       await writeFile(`${root}/docs/review.md`, CLOSED);
       expect(await run(registers('docs/review.md', 'docs/reveiw.md'))).toEqual([EXIT_FAILED, [noRegister('docs/reveiw.md')]]);
+      // A name a pattern walks into that is a file's is no directory the run
+      // could not list: there is no register beneath it.
+      expect(await run(registers('docs/review.md', 'docs/review.md/**'))).toEqual([EXIT_FAILED, [noRegister('docs/review.md/**')]]);
       // Every file the pattern matches is one a `!` takes back.
       expect(await run(registers('docs/*.md', '!docs/*.md'))).toEqual([EXIT_FAILED, [noRegister('docs/*.md')]]);
       // One pattern matching a register is no reason to pass another.
@@ -369,6 +449,13 @@ describe('a register the release gates and the run makes no document of', () => 
       await writeFile(`${root}/package.json`, JSON.stringify({ name: 'docs', 'spec-graph': { patterns: ['**/*.md'], ...registers('docs/reveiw.md') } }));
       expect(await check(root, 'check', '--release', '0.6.0')).toEqual([EXIT_FAILED, [noRegister('docs/reveiw.md', 'package.json')]]);
     });
+  });
+
+  it('finds no directory it could not list under a root that is not there', async () => {
+    const root = `tests/fixtures/.tmp/release-gate-unread-nowhere-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    const { account } = await analyse({ root, patterns: ['**/*.md'], registers: CONFIG, release: parseRelease('0.6.0') });
+    expect(account?.unread).toEqual([{ reason: 'no-file', pattern: 'review.md', config: '.spec-graph.json' }]);
   });
 
   it('is found by analyse() on every run that configures registers, and counts a register read through a link it follows', async () => {

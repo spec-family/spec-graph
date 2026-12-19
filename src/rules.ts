@@ -623,10 +623,14 @@ function brokenReferences(corpus: ResolvedCorpus, emit: Emit): void {
  */
 function duplicateIds(corpus: ResolvedCorpus, options: RuleOptions, emit: Emit): void {
   for (const duplicate of corpus.duplicates) {
-    if (duplicate.row === true && options.registers?.isRegister(duplicate.at.file) === true) continue;
+    const register = options.registers?.isRegister(duplicate.at.file) === true;
+    if (duplicate.row === true && register) continue;
     const what = duplicate.file === true ? 'file' : 'region';
+    // A register's rows are kept when the file's own id is lost (ADR-0035),
+    // and the release counts them, so the file is not one nothing is read in.
+    const lost = register && duplicate.file === true ? 'only the rows of its register are checked' : 'nothing in it is checked';
     emit('duplicate-id', () => ({
-      message: `"${duplicate.id}" is already the id of ${formatRef(duplicate.first)}, so this ${what} is left out of the graph: nothing in it is checked`,
+      message: `"${duplicate.id}" is already the id of ${formatRef(duplicate.first)}, so this ${what} is left out of the graph: ${lost}`,
       at: duplicate.at,
       nodes: [duplicate.id],
       target: `${duplicate.at.file}:${duplicate.at.span.start.line}`,

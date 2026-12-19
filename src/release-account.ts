@@ -22,12 +22,10 @@ import { splitLines } from './vendor/spec-core/text/index.js';
 export type LineRole = UncountedLine['role'];
 
 /** The rules whose findings say why a leg is not empty, leg by leg: a typed `--rule` lowering one waives its leg. */
-export const ACCOUNT_RULES = [
-  'unread-register',
-  'uncounted-register-row',
-  'malformed-release-target',
-  'unmet-release-target',
-] as const satisfies readonly RuleId[];
+export const ACCOUNT_RULES: readonly AccountRule[] = ['unread-register', 'uncounted-register-row', 'malformed-release-target', 'unmet-release-target'];
+
+/** A rule that names a leg of the account. */
+type AccountRule = Extract<RuleId, 'unread-register' | 'uncounted-register-row' | 'malformed-release-target' | 'unmet-release-target'>;
 
 /** A register file the run made a document of, with what the scanner read of its text. */
 export interface ReadRegister {
@@ -77,7 +75,7 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
           if (check.statuses.get(statusWord(row.rawStatus))?.closes === true || !blocksRelease(target, check, release)) return [];
           return [{ ...accounted(row), target: target === null ? null : formatVersion(target) }];
         });
-  const legs: Readonly<Record<(typeof ACCOUNT_RULES)[number], readonly unknown[]>> = {
+  const legs: Readonly<Record<AccountRule, readonly unknown[]>> = {
     'unread-register': unread,
     'uncounted-register-row': uncounted,
     'malformed-release-target': malformed,
@@ -213,7 +211,7 @@ function isDelimiterRow(line: string): boolean {
  * running to the end; and otherwise nothing read it as a row.
  */
 function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: number) => UncountedCause {
-  const skipped = new Map(findSkippedRows(scanned).map((row) => [row.line, row.reason] as const));
+  const skipped = new Map(findSkippedRows(scanned).map((row): [number, UncountedCause] => [row.line, row.reason]));
   const other = new Set<number>();
   for (const table of scanned.tables) {
     if (isRegisterTable(table)) continue;

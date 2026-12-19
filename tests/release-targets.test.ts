@@ -310,6 +310,7 @@ describe('the open rows of a register', () => {
     expect(summariseRegisters(corpus, check)).toEqual([
       {
         file: 'review.md',
+        rows: 5,
         statuses: { open: 1, proposed: 1, decided: 2, done: 1 },
         open: [
           { key: 'refund-ten', status: 'open', line: 5, target: '0.10.0' },
@@ -325,7 +326,7 @@ describe('the open rows of a register', () => {
       },
     ]);
     const plain = analysed(review);
-    expect(Object.keys(summariseRegisters(plain.corpus, plain.check)[0]!)).toEqual(['file', 'statuses', 'open', 'targets']);
+    expect(Object.keys(summariseRegisters(plain.corpus, plain.check)[0]!)).toEqual(['file', 'rows', 'statuses', 'open', 'targets']);
     const none = analysed(register('| `refund-none` | None. | decided |'));
     expect(summariseRegisters(none.corpus, none.check)[0]!.targets).toEqual([]);
   });

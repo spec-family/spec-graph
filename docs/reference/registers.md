@@ -142,8 +142,21 @@ A row can name the release it must be closed before, in its status cell:
 - `"untargeted": "major"` in `registers` makes each open row with no target
   block the next major release, `X.0.0` with `X` at least 1. A 0.x release
   is never a major one. An ordinary `check` lists those rows too.
+- Under `--release`, each register `registers.files` names that the run
+  makes no document of is `unread-register`, an error whatever `strict`
+  and `severities` say, at the register: left out by the patterns or an
+  ignore, under a directory the walk skips by default such as `build/`,
+  over the size a file is read up to, a read that failed, or
+  `@spec-ignore` on it. So is each pattern in it that matches no
+  register, at the configuration file. What is there is what
+  `registers.files` matches with no ignore, no size limit and no directory
+  skipped but `.git`, `.hg` and `.svn`, and each register the run read; a
+  link is not followed, so a register reached only through one is a
+  pattern that matches no register. Only a `--rule` typed for that run
+  lowers it, and an ordinary `check` never reports it.
 - A `--release` run holds no baseline over a finding that decides it,
-  `unmet-release-target`, `malformed-release-target` or `duplicate-key`:
+  `unmet-release-target`, `malformed-release-target`, `duplicate-key` or
+  `unread-register`:
   one a plain `check` recorded is still reported there. The entry is
   still spent, so `--ratchet` does not call it stale. Nor does a log,
   declared by `historyPatterns` or `@spec-history`, exempt one there: a
@@ -154,10 +167,7 @@ A row can name the release it must be closed before, in its status cell:
   anchor or a placeholder, an unclosed `<!--`).
 - `--release` is refused, exit 2, for a version that is not three numbers,
   a prerelease, a run whose configuration names no register, and beside
-  `--record-baseline`. So is a run that does not read a register it
-  gates, naming each `registers.files` pattern that matches no file and
-  each file one matches that the run left out: by the patterns or an
-  ignore, for its size, for a read that failed, or for `@spec-ignore`.
+  `--record-baseline`.
 - In JSON, an open row carries its `target`, each register its `targets`
   and, where `untargeted` is set, the keys of its untargeted rows, and a
   `--release` run its `release`. See

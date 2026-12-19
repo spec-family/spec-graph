@@ -11,6 +11,33 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Changed
+
+- **A register `check --release` gates and the run makes no document of
+  is an `unread-register` finding** (ADR-0032, amended 2026-12-19). The
+  gate answers from the rows the run read, so `"ignore": ["docs/**"]` over
+  the register, `"patterns"` that do not reach it, a `build/` or
+  `vendor/` above it, which the walk skips by default, `@spec-ignore` on
+  it, or a typo in `registers.files` made `check --release` exit 0 over
+  every row in it. A release run now walks `registers.files` again,
+  skipping no directory but `.git`, `.hg` and `.svn` and with no size
+  limit, and gives an error for each register there that the run made no
+  document of, at the register, saying why - left out by the patterns or
+  an ignore, under a directory skipped by default, over the size a file is
+  read up to, a read that failed, or `@spec-ignore` - and for each pattern
+  that matches no register, at the configuration file. The release gate
+  holds it as it holds `unmet-release-target`: whatever `strict`,
+  `severities` and a baseline say, only `--rule unread-register=warn` or
+  `=off` typed for the run lowers it. A link is not followed, so a
+  register reached only through one is a pattern that matches no
+  register. An ordinary `check` is unchanged, and so is a release run
+  that reads every register. Upgrading: a release run fails where a
+  register goes unread. Give it back to the run (`--ignore "!build"`, a
+  pattern that reaches it, no `@spec-ignore`), correct `registers.files`,
+  or pass `--rule unread-register=off` in the release step.
+
 ## 0.31.0
 
 The configuration no longer decides what `check --release` answers: the
@@ -68,21 +95,6 @@ that can is listed under Changed, with what to do.
   fails a release too. Give the file an id of its own, or pass
   `--rule duplicate-key=off` in the release step, which lowers it for rows
   as well.
-- **A release run that does not read a register it gates is refused**
-  (ADR-0032, amended 2026-12-19). The gate answers from the rows the run
-  read, so `"ignore": ["docs/**"]` over the register, `"patterns"` that
-  do not reach it, `@spec-ignore` on it, or a `registers.files` entry
-  with a typo in it made `check --release` exit 0 over every row in it.
-  The run is exit 2 now, as one whose configuration names no register is,
-  naming each `registers.files` pattern that matches no file and each file
-  one matches that the run did not read, with why: left out by the
-  patterns or an ignore, over the size a file is read up to, a read that
-  failed, or `@spec-ignore`. It is no finding, so no `--rule` waives it.
-  An ordinary `check` is unchanged, and so is a release run that reads
-  every register. In the API, `analyse()` gives the same list as
-  `unreadRegisters` where it gates a release. Upgrading: take the
-  register out of the ignore, reach it with `patterns`, drop the
-  `@spec-ignore`, or correct `registers.files`.
 
 ### Fixed
 

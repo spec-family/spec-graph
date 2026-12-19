@@ -181,11 +181,13 @@ that the configuration could keep a register from being read at all.
   The gate now counts the registers that are there less the ones read.
   There is a second walk of `registers.files` with no ignore, no size
   limit and no directory skipped but a version-control store, which holds
-  history and not the tree, joined with each register the run read. Read
-  is a document made. Each register there and not read is
-  `unread-register`, saying why, and so is each pattern that matches no
-  register. The walk follows no link, as the CLI never does: a register
-  reached only through one is a pattern that matches no register. The
+  history and not the tree, joined with each register the run read,
+  whether or not it made a document of it. Each register there that the
+  run made no document of is `unread-register`, saying why, and so is
+  each pattern that matches no register. The walk follows no link, as the
+  CLI never does, so a register reached only through one is not there: a
+  pattern that names it alone matches no register, and a glob that
+  matches another register as well passes over it. The
   rule decides a release, so the gate holds it like the rest, and only a
   `--rule` typed for the run waives it: `off` or `warn` passes the
   release over the register, which is a choice made in the release step

@@ -150,10 +150,12 @@ A row can name the release it must be closed before, in its status cell:
   `@spec-ignore` on it. So is each pattern in it that matches no
   register, at the configuration file. What is there is what
   `registers.files` matches with no ignore, no size limit and no directory
-  skipped but `.git`, `.hg` and `.svn`, and each register the run read; a
-  link is not followed, so a register reached only through one is a
-  pattern that matches no register. Only a `--rule` typed for that run
-  lowers it, and an ordinary `check` never reports it.
+  skipped but `.git`, `.hg` and `.svn`, and each register the run read. A
+  link is not followed, so a register reached only through one is not
+  there: a pattern that names it alone matches no register, and a glob
+  that matches another register as well, such as `docs/**/review.md`,
+  passes over it. Only a `--rule` typed for that run lowers it, and an
+  ordinary `check` never reports it.
 - A `--release` run holds no baseline over a finding that decides it,
   `unmet-release-target`, `malformed-release-target`, `duplicate-key` or
   `unread-register`:

@@ -31,12 +31,18 @@ records.
   holds it as it holds `unmet-release-target`: whatever `strict`,
   `severities` and a baseline say, only `--rule unread-register=warn` or
   `=off` typed for the run lowers it. A link is not followed, so a
-  register reached only through one is a pattern that matches no
-  register. An ordinary `check` is unchanged, and so is a release run
-  that reads every register. Upgrading: a release run fails where a
-  register goes unread. Give it back to the run (`--ignore "!build"`, a
-  pattern that reaches it, no `@spec-ignore`), correct `registers.files`,
-  or pass `--rule unread-register=off` in the release step.
+  register reached only through one is not there: a pattern that names it
+  alone matches no register, and a glob that matches another register as
+  well, such as `docs/**/review.md`, passes over it. An ordinary `check`
+  is unchanged, and so is a release run that reads every register.
+  Upgrading: a release run fails where a register goes unread. Give it
+  back to the run (`--ignore "!build"`, a pattern that reaches it, no
+  `@spec-ignore`), correct `registers.files`, or pass
+  `--rule unread-register=off` in the release step. A pattern led by
+  `**`, such as `**/review.md`, now matches under `node_modules/` and
+  `vendor/` as well: keep a dependency's files out with
+  `!node_modules/**` in `registers.files`, not with the `--ignore` the
+  hint names, which has the run read them.
 
 ## 0.31.0
 

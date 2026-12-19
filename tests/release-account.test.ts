@@ -221,6 +221,14 @@ describe('the uncounted leg', () => {
       expect(account.uncounted.map(({ line, role }) => `${line} ${role}`)).toEqual(['6 body', '7 body']);
       expect(account.passed).toBe(false);
     }
+    // The extractor starts a register table past the line, and the reader
+    // reads its header and delimiter row as body: lines no counted row
+    // explains, of a table whose header is a register's all the same.
+    expect(uncounted(register('| `a` | Over. | done |', NBSP, ...HEADER, '| `b` | Again. | done |'))).toEqual([
+      '6 body not-counted',
+      '7 body not-counted',
+      '8 body not-counted',
+    ]);
   });
 
   it('counts the lines after a comment that never closes (L1)', () => {
@@ -264,6 +272,12 @@ describe('the uncounted leg', () => {
       // The fence's closing line is no blank line, and so a body line.
       '11 body not-counted',
     ]);
+    // A comment that closes hides nothing after it.
+    expect(uncounted(['<!-- A note. -->', CLOSED, '```md', '| a | b |', '| - | - |', '```', ''].join('\n'))).toEqual([
+      '9 header not-counted',
+      '10 delimiter not-counted',
+      '11 body not-counted',
+    ]);
   });
 
   it('counts every row line the extractor read, where the reader saw none, in line order', () => {
@@ -274,6 +288,16 @@ describe('the uncounted leg', () => {
     const { corpus } = analyseSources([{ path: 'review.md', text }], { registers: check });
     const account = releaseAccount({ registers: [{ path: 'review.md', scanned: { ...scanMarkdown(text), text: hidden } }], corpus, check, unread: [], waived: [] });
     expect(account.uncounted.map(({ line, role }) => `${line} ${role}`)).toEqual(['6 body', '12 body']);
+  });
+
+  it('says a heading left out for its id under a table is no row left out for its key', () => {
+    // A heading right under a row is a body line to the reader, as GitHub
+    // ends the table there; its region's id is another's, which loses no row.
+    const sources = [
+      { path: 'a-plan.md', text: '# Plan\n\n## ADR-0007: Sharding\n\nStatus: Accepted\n' },
+      { path: 'review.md', text: ['# Review', '', ...HEADER, '| `a` | Over. | done |', '## ADR-0007: Sharding', '', 'Status: Accepted', ''].join('\n') },
+    ];
+    expect(accountOf(sources).uncounted).toEqual([{ file: 'review.md', line: 6, role: 'body', cause: 'not-counted' }]);
   });
 
   it('gives an unread register no line of its own, and lists a register with no register table as unread (L1)', () => {
@@ -310,9 +334,12 @@ describe('the verdict', () => {
     });
     expect(result.diagnostics.map((d) => `${d.rule} ${d.severity}`)).toEqual(['uncounted-register-row warn']);
     expect(result.account?.passed).toBe(false);
-    // An ordinary run reports the same account, at a warning.
-    const plain = analyseSources([{ path: 'review.md', text: register('| TBD | Lost. | open |') }], { registers: createRegisterCheck(CONFIG)! });
-    expect([plain.account?.passed, plain.diagnostics.map((d) => `${d.rule} ${d.severity}`)]).toEqual([false, ['uncounted-register-row warn']]);
+    // An ordinary run reports the same account, at a warning, and gates no
+    // release: no open row blocks it, whatever its target.
+    const plain = analyseSources([{ path: 'review.md', text: register('| TBD | Lost. | open |', '| `a` | Over. | open (before v0.6.0) |') }], {
+      registers: createRegisterCheck(CONFIG)!,
+    });
+    expect([plain.account?.passed, plain.account?.blocking, plain.diagnostics.map((d) => `${d.rule} ${d.severity}`)]).toEqual([false, [], ['uncounted-register-row warn']]);
   });
 
   it('passes a leg a typed --rule waived, and only that one', () => {

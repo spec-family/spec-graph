@@ -471,6 +471,19 @@ describe('a register the release gates and the run makes no document of', () => 
     expect(account?.unread).toEqual([{ reason: 'no-file', pattern: 'review.md', config: '.spec-graph.json' }]);
   });
 
+  it('names a directory the walk skips by default where orientation alone would read the register in it', async () => {
+    await inRepository('orientation', async (_run, root) => {
+      await mkdir(`${root}/build`, { recursive: true });
+      await writeFile(`${root}/build/ledger.md`, CLOSED);
+      const options = { root, patterns: ['notes/*.md'], registers: { ...CONFIG, files: ['build/ledger.md'] }, release: parseRelease('0.6.0') };
+      const unreadIn = async (extra: object): Promise<unknown> => (await analyse({ ...options, ...extra })).account?.unread;
+      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] } })).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: 'build' }]);
+      expect(await unreadIn({})).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: null }]);
+      // Given back, the orientation walk reads it.
+      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] }, ignore: ['!build'] })).toEqual([]);
+    });
+  });
+
   it('is found by analyse() on every run that configures registers, and counts a register read through a link it follows', async () => {
     await inRepository('api', async (_run, root) => {
       const options = { root, ignore: ['docs/**'], registers: { ...CONFIG, files: ['docs/review.md', 'docs/nope.md'] } };
@@ -483,6 +496,9 @@ describe('a register the release gates and the run makes no document of', () => 
       // the run's own ignore leaves out is no warning: typed paths narrowed it.
       expect(await found({ scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md']);
       expect(await found({ ...release, scope: { patterns: ['**/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
+      // Outside the configuration's own scope, what the run's paths reach is
+      // no reason to stay quiet: the configuration alone leaves it out.
+      expect(await found({ patterns: ['docs/**/*.md'], scope: { patterns: ['notes/*.md'], ignore: [] } })).toEqual(['.spec-graph.json docs/nope.md', 'docs/review.md docs/review.md']);
       expect(await found({ ...release, configFile: 'package.json' })).toEqual(['docs/review.md docs/review.md', 'package.json docs/nope.md']);
 
       // The walk for what is there follows no link; a run that follows one

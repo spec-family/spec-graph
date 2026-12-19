@@ -221,41 +221,41 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
 
   const registers = options.registers;
   const unlisted: string[] = [];
-  const onDisk =
-    registers === undefined
-      ? []
-      : await walkFiles({
-          root,
-          patterns: registers.files,
-          ignore: GIVEN_BACK,
-          maxFileSize: Infinity,
-          // A name a pattern gives may be a file's, which a walk reads as a
-          // directory and cannot list, and a directory may be gone, or the
-          // root never there: none of them holds a register, and a pattern
-          // that matches nothing for it says so as `no-file`.
-          onUnlistable: (directory, error) => {
-            const code = codeOf(error);
-            if (code !== 'ENOTDIR' && code !== 'ENOENT') unlisted.push(directory);
-          },
-        });
   const ignore = options.ignore ?? [];
   const reach = [patterns, ...(options.orientation === undefined ? [] : [options.orientation.files])];
   const unreadRegisters =
     registers === undefined
       ? undefined
-      : findUnreadRegisters(registers.files, onDisk, {
-          walked: new Set(walked.map((file) => file.path)),
-          oversized,
-          read: new Set(sources.map((source) => source.path)),
-          extracted: new Set(extracted.map((entry) => entry.document.path)),
-          isRegister: checks.registers!.isRegister,
-          config: options.configFile ?? CONFIG_FILES[0]!,
-          limit: maxFileSize,
-          // A directory the walk skips by default is named where giving it
-          // back has the run read the file: not where the run's patterns miss
-          // the file, or an ignore of the run's own takes it out (ADR-0035).
-          givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
-        })
+      : findUnreadRegisters(
+          registers.files,
+          await walkFiles({
+            root,
+            patterns: registers.files,
+            ignore: GIVEN_BACK,
+            maxFileSize: Infinity,
+            // A name a pattern gives may be a file's, which a walk reads as a
+            // directory and cannot list, and a directory may be gone, or the
+            // root never there: none of them holds a register, and a pattern
+            // that matches nothing for it says so as `no-file`.
+            onUnlistable: (directory, error) => {
+              const code = (error as NodeJS.ErrnoException).code;
+              if (code !== 'ENOTDIR' && code !== 'ENOENT') unlisted.push(directory);
+            },
+          }),
+          {
+            walked: new Set(walked.map((file) => file.path)),
+            oversized,
+            read: new Set(sources.map((source) => source.path)),
+            extracted: new Set(extracted.map((entry) => entry.document.path)),
+            isRegister: checks.registers!.isRegister,
+            config: options.configFile ?? CONFIG_FILES[0]!,
+            limit: maxFileSize,
+            // A directory the walk skips by default is named where giving it
+            // back has the run read the file: not where the run's patterns miss
+            // the file, or an ignore of the run's own takes it out (ADR-0035).
+            givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
+          },
+        )
           .concat(unlisted.filter((directory) => mayHoldBeneath(registers.files, directory)).map((path): UnreadRegister => ({ reason: 'unreadable', path: path.length === 0 ? '.' : path, listing: true })))
           .filter(inScope(options, reach));
 
@@ -358,11 +358,6 @@ function findUnreadRegisters(
 /** The first directory on a path that the walk skips by default, or `null`. */
 function skippedDirectory(path: string): string | null {
   return path.split('/').slice(0, -1).find((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name)) ?? null;
-}
-
-/** The code a failed call into the file system gave, such as `ENOTDIR`. */
-function codeOf(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
 }
 
 /**

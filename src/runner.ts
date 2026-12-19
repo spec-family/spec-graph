@@ -230,16 +230,20 @@ const GIVEN_BACK: readonly string[] = DEFAULT_IGNORED_DIRECTORIES.filter((name) 
 
 /**
  * The registers a release run gates and made no document of (ADR-0032,
- * amended 2026-12-19): the files there less the files read. There is what
- * `registers.files` matches with nothing the run's reach leaves out - no
+ * amended 2026-12-19): the files there less the documents made. There is
+ * what `registers.files` matches with nothing the run's reach leaves out - no
  * ignore, no size limit, no directory skipped by default but a
- * version-control store - and every register the run made a document of.
- * That walk follows no link, as the CLI's never does: a register reached only
- * through one is there where a caller that follows links had the run read it,
- * and otherwise its pattern matches no register. Read is a document made: the
- * reason each file was not is told afterwards, and one the run walked and read
- * and made no document of is `no-document`, which `@spec-ignore` makes. The
- * walk gives its files in path order, and the findings keep it.
+ * version-control store - and every register the run read, whether or not it
+ * made a document of it. Joined with the documents alone, a register the run
+ * read where the walk cannot reach - under a store the run's patterns name, or
+ * behind a link a caller follows - and made no document of would be neither
+ * there nor made, and pass. That walk follows no link, as the CLI's never
+ * does: a register reached only through one is there where the run read it,
+ * and otherwise a pattern that names it alone matches no register, and a glob
+ * that matches another register as well passes over it. The reason each file
+ * was made no document is told afterwards, and one the run walked and read is
+ * `no-document`, which `@spec-ignore` makes. The walk gives its files in path
+ * order, and the findings keep it.
  */
 function findUnreadRegisters(
   files: readonly string[],
@@ -254,7 +258,7 @@ function findUnreadRegisters(
     limit: number;
   },
 ): UnreadRegister[] {
-  const there = new Set([...onDisk.map((file) => file.path), ...[...run.extracted].filter(run.isRegister)]);
+  const there = new Set([...onDisk.map((file) => file.path), ...[...run.read].filter(run.isRegister)]);
   const unmatched = files
     .filter((pattern) => !isNegation(pattern))
     .filter((pattern) => {

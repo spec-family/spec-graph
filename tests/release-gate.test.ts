@@ -332,6 +332,15 @@ describe('a register the release gates and the run makes no document of', () => 
         EXIT_FAILED,
         [unread('docs/review.md', 'the run read it and made no document of it, as @spec-ignore in it does', 'remove @spec-ignore from it')],
       ]);
+      // Read where the walk for what is there does not go: the run's patterns
+      // name a version-control store, and a glob matches a register beside it.
+      await writeFile(`${root}/docs/review.md`, CLOSED);
+      await mkdir(`${root}/docs/.git`, { recursive: true });
+      await writeFile(`${root}/docs/.git/review.md`, `<!-- @spec-ignore -->\n${OPEN}`);
+      expect(await run({ ...registers('docs/**/review.md'), patterns: ['docs/**/*.md', 'docs/.git/*.md'] })).toEqual([
+        EXIT_FAILED,
+        [unread('docs/.git/review.md', 'the run read it and made no document of it, as @spec-ignore in it does', 'remove @spec-ignore from it')],
+      ]);
     });
   });
 
@@ -348,6 +357,10 @@ describe('a register the release gates and the run makes no document of', () => 
       await rm(`${root}/.spec-graph.json`);
       await writeFile(`${root}/spec-graph.config.json`, JSON.stringify({ patterns: ['**/*.md'], ...registers('docs/reveiw.md') }));
       expect(await check(root, 'check', '--release', '0.6.0')).toEqual([EXIT_FAILED, [noRegister('docs/reveiw.md', 'spec-graph.config.json')]]);
+      // A section in package.json is in package.json, whatever its messages call it.
+      await rm(`${root}/spec-graph.config.json`);
+      await writeFile(`${root}/package.json`, JSON.stringify({ name: 'docs', 'spec-graph': { patterns: ['**/*.md'], ...registers('docs/reveiw.md') } }));
+      expect(await check(root, 'check', '--release', '0.6.0')).toEqual([EXIT_FAILED, [noRegister('docs/reveiw.md', 'package.json')]]);
     });
   });
 

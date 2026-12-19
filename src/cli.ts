@@ -1318,7 +1318,10 @@ async function run(io: CliIO, err: (text: string) => void): Promise<number> {
     gitRef: file.gitRef,
     registers: file.registers,
     release: options.release,
-    configFile: loaded.source ?? undefined,
+    // A finding about a pattern goes in the file that names it, and the
+    // source of a section in package.json is `package.json#spec-graph`, a
+    // name for messages that no reporter can open as a file.
+    configFile: loaded.source?.split('#')[0],
     protocols: file.protocols,
     orientation: file.orientation,
     maxRelated: file.maxRelated,

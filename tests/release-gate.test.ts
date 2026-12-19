@@ -151,6 +151,8 @@ describe('a register the release gates and the run makes no document of', () => 
     readonly severity: string;
     readonly message: string;
     readonly hint: string;
+    /** The graph's nodes the finding is about: none, for a register the graph does not hold. */
+    readonly nodes: readonly string[];
     readonly target: string | null;
     readonly file: string;
     readonly line: number;
@@ -163,7 +165,7 @@ describe('a register the release gates and the run makes no document of', () => 
     let out = '';
     const code = await main({ argv: [...argv, '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
     const findings: Finding[] = JSON.parse(out).findings;
-    return [code, findings.map(({ rule, severity, message, hint, target, file, line, column }) => ({ rule, severity, message, hint, target, file, line, column }))];
+    return [code, findings.map(({ rule, severity, message, hint, nodes, target, file, line, column }) => ({ rule, severity, message, hint, nodes, target, file, line, column }))];
   };
 
   /** A repository with a register at docs/review.md and a note beside it, checked with this configuration and `check --release 0.6.0` unless told otherwise. */
@@ -192,6 +194,7 @@ describe('a register the release gates and the run makes no document of', () => 
     severity: 'error',
     message: `${path} is a register "registers.files" names, and ${why}, so the release gates none of its rows`,
     hint: `${hint}, or take it out of "registers.files"`,
+    nodes: [],
     target: path,
     file: path,
     line: 1,
@@ -204,6 +207,7 @@ describe('a register the release gates and the run makes no document of', () => 
     severity: 'error',
     message: `"registers.files" names "${pattern}", which matches no register, so the release gates no row in one`,
     hint: 'write the register the pattern names, or take the pattern out of "registers.files"',
+    nodes: [],
     target: pattern,
     file: config,
     line: 1,

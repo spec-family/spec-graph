@@ -21,7 +21,8 @@ These are not preferences. Breaking one is a decision that needs an ADR.
   exceptions - calls into `RegExp`, which a plausible `~=` pattern makes
   exponential and a glob with a few stars makes take minutes over a long
   reference target - and [ADR-0017](docs/adr/0017-a-predicate-must-finish.md)
-  is why neither is.
+  is why neither is. Some expressions can still grow with the square of
+  one very long line: ADR-0017, amended 2026-12-23, says on what.
 - **Native ESM, TypeScript 7, Node >= 22.** No CommonJS, no transpile step
   beyond `tsc`, no bundler.
 - **Strict types.** `strict`, plus `noUncheckedIndexedAccess`,

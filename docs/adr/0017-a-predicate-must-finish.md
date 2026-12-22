@@ -142,6 +142,42 @@ reporter now has a stated cost in the size of its input. That is a property of
 the whole tool rather than of this module, and it is the reason to do this work
 at all.
 
+*Amended 2026-12-23.* **That was false: the search for an item's markers was
+one.** `src/state.ts` found `Resolved:` and the like with one expression over
+the item's body, in which code and comments are blanked. Three parts of it
+could take the same blank, so it tried every way of sharing a run of them
+out, and it began again at every line end in the run. A comment of 200 lines
+after a sentence took about four seconds and a code span of 4,000 characters
+about 35, and each more list marker followed by four blanks took four times
+as long as the one before. One run over a large specification, whose items
+hold long comments, took three minutes, and takes under two seconds now.
+
+- **The body is read in one walk forward** (`findMarkers`), which finds the
+  same markers at the same places. The rule it keeps: a body is read by a
+  loop, and an expression run over it holds no open quantifier, no `*`, `+`
+  or `{n,}`. Each reads one phrase or at most 62 characters where it stands,
+  or searches for the next place a statement can start, where the walk goes
+  on. Only what follows a marker is read again, and the sixty characters of a
+  parenthetical bound that: the most the walk asks for is about sixteen
+  characters for each one of the body.
+- **`tests/growth.test.ts` holds the rule and the growth**, by a count of the
+  characters read. `tests/marker-oracle.test.ts` holds the walk to the
+  expression it replaced, over every body of up to four of seventeen pieces.
+  In a mutation run it stops at three. A mutant that never ends is detected
+  only where Stryker's hit counter ends it: a Timeout of its clock is rerun
+  alone, and fails the pull request where it stands
+  ([ADR-0007](0007-mutation-testing.md), 2026-12-12). Over all of the bodies
+  the clock could come first.
+- **What still grows with the square.** No expression grows on the blanks
+  that stand for code and comments. But some twenty-five, most of them over
+  one line, grow on a long run of one kind of character: `[` or `![` in an
+  item, a cell or a status, spaces inside a heading, stops inside a
+  link's target. `summarise` in `src/extract.ts` reads an item's first line
+  unmasked, so an unclosed `[` in a code span or a comment there counts as
+  well, at one for every sixty characters. Such a line has to hold thousands
+  of characters, about 60,000 for a tenth of a second in `summarise`, so
+  they are left for a change of their own.
+
 **Two engines disagree about exotic case folding, in one place.** The
 specification canonicalises both sides of a comparison: a character matches a
 set when some member of the set folds to the same thing it does. A single

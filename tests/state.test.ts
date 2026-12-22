@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseDirectives } from '../src/directives.js';
 import { scanMarkdown } from '../src/markdown.js';
-import { execPast, KNOWN_STATE_WORDS, resolveItemState, type ResolvedState } from '../src/state.js';
+import { findMarkers, KNOWN_STATE_WORDS, resolveItemState, type ResolvedState } from '../src/state.js';
 import { createLineIndex } from '../src/source.js';
 import type { Disposition, StateSignal } from '../src/types.js';
 
@@ -169,6 +169,12 @@ describe('precedence', () => {
   it('lets the last of two equally specific markers win', () => {
     const md = ['- [ ] Ship it.', '  **Resolved:** yes.', '  **Reopened:** the benchmark regressed.'].join('\n');
     expect(stateOf(md).disposition).toBe('unresolved');
+  });
+
+  it('names an earlier marker that disagrees with the last one', () => {
+    const state = stateOf('- TBD: who owns it. Done: the owner is named.');
+    expect([state.disposition, state.evidence.raw]).toEqual(['satisfied', 'Done']);
+    expect(state.conflicts.map((signal) => [signal.source, signal.raw])).toEqual([['marker', 'TBD']]);
   });
 
   it('lets a section signal decide only when nothing else speaks', () => {
@@ -421,49 +427,182 @@ describe('what a signal carries', () => {
 });
 
 /**
- * The marker scan resumes inside its match, where `matchAll` cannot, so it
- * steps past an empty match by hand. No marker is empty; one emptied by
- * mistake would match empty at the start of every line, and the scan must then
- * end, so the marker tests fail rather than hang. Each scan here stops at a
- * hundred matches, so a step that does not move fails an assertion rather than
- * hanging the run.
+ * The markers of a body, each as written with where it starts. The bodies are
+ * given to the reader itself: these are its rules at their edges, some with
+ * characters the scanner would have changed. tests/marker-oracle.test.ts runs
+ * every short body over a few pieces; what those pieces do not hold is here.
  */
-describe('a marker scan that finds an empty match', () => {
-  const scan = (pattern: RegExp, text: string, resume?: (m: RegExpExecArray) => number): [number, string][] => {
-    const found: [number, string][] = [];
-    pattern.lastIndex = 0;
-    for (let m = pattern.exec(text); m !== null && found.length < 100; m = execPast(pattern, text, m.index)) {
-      found.push([m.index, m[0]]);
-      if (resume) pattern.lastIndex = resume(m);
-    }
-    return found;
+describe('the marker reader', () => {
+  const markers = (body: string): string[] => findMarkers(body).map(({ raw, start, end }) => `${start}-${end} ${raw}`);
+  const holds = (cases: readonly (readonly [body: string, ...found: string[]])[]): void => {
+    for (const [body, ...found] of cases) expect([body, ...markers(body)]).toEqual([body, ...found]);
   };
+  const NBSP = '\u00a0';
 
-  it('steps past it, as matchAll does', () => {
-    expect(scan(/x*/g, 'axb')).toEqual([
-      [0, ''],
-      [1, 'x'],
-      [2, ''],
-      [3, ''],
-    ]);
-    expect(scan(/x*/g, 'axb')).toEqual([...'axb'.matchAll(/x*/g)].map((m) => [m.index, m[0]]));
+  it('reads a body by its length, by charAt and by an expression, and in no other way', () => {
+    // These are what tests/growth.test.ts counts. An index into a string, or
+    // a loop over a copy of it, cannot be counted, so here each throws.
+    const body = 'x. Done (a): y\n\n  - **moot** x\n1) TBD - z';
+    const guarded = new Proxy({}, {
+      get: (_, key) => {
+        if (key === 'length') return body.length;
+        if (key === 'charAt') return (at: number) => body.charAt(at);
+        if (key === Symbol.toPrimitive) return () => body;
+        throw new Error(`the body was read by ${String(key)}`);
+      },
+    }) as string;
+    expect(markers(body)).toEqual(['3-7 Done', '22-26 moot', '34-37 TBD']);
+    expect(findMarkers(guarded)).toEqual(findMarkers(body));
   });
 
-  it('ends when the resume after an empty marker is where its match began', () => {
-    // The marker alternation with a phrase emptied, resumed after the phrase as
-    // the marker scan resumes.
-    const afterPhrase = (m: RegExpExecArray): number => m.index + m[0].indexOf(m[1] as string) + (m[1] as string).length;
-    expect(scan(/(?:^|\n)(resolved|)/gim, 'Resolved\nnothing', afterPhrase)).toEqual([
-      [0, 'Resolved'],
-      [8, '\n'],
-      [9, ''],
+  it('starts a statement at each kind of line end', () => {
+    holds([
+      ['x\ndone: y', '2-6 done'],
+      ['x\rdone: y', '2-6 done'],
+      ['x\u2028done: y', '2-6 done'],
+      ['x\u2029done: y', '2-6 done'],
+      // Any other blank ends no line.
+      ['x\tdone: y'],
+      ['x\fdone: y'],
+      ['x\u0085done: y'],
     ]);
   });
 
-  it('resumes where a match ends and nowhere sooner, when the match is not empty', () => {
-    expect(scan(/a+/g, 'aa b aaa')).toEqual([
-      [0, 'aa'],
-      [5, 'aaa'],
+  it('starts one after each stop and in each bracket', () => {
+    holds([
+      ['x. done: y', '3-7 done'],
+      ['x? done: y', '3-7 done'],
+      ['x! done: y', '3-7 done'],
+      ['x (done: y)', '3-7 done'],
+      ['x [done: y]', '3-7 done'],
+      // A stop with no blank after it ends no sentence, nor does another mark.
+      ['x.done: y'],
+      ['x?done: y'],
+      ['x!done: y'],
+      ['x, done: y'],
+      ['x) done: y'],
+    ]);
+  });
+
+  it('starts one where the stop that qualified the last one ends', () => {
+    holds([
+      ['Done. Done. x', '0-4 Done', '6-10 Done'],
+      ['done: done: x', '0-4 done'],
+    ]);
+  });
+
+  it('reads past quote and list marks, each before a blank where it needs one', () => {
+    holds([
+      ['> done: y', '2-6 done'],
+      ['>done: y', '1-5 done'],
+      ['• done: y', '2-6 done'],
+      ['•done: y', '1-5 done'],
+      ['- done: y', '2-6 done'],
+      ['* done: y', '2-6 done'],
+      ['+ done: y', '2-6 done'],
+      ['-\tdone: y', '2-6 done'],
+      ['+done: y'],
+      ['-done: y'],
+      ['1) done: y', '3-7 done'],
+      ['1)done: y'],
+      ['> - + 1)  done: y', '10-14 done'],
+    ]);
+  });
+
+  it('takes a number of nine digits for a list marker and none of ten', () => {
+    holds([
+      ['123456789) done: y', '11-15 done'],
+      ['1234567890) done: y'],
+      // A stop after a number ends a sentence, however long the number is.
+      ['1234567890. done: y', '12-16 done'],
+    ]);
+  });
+
+  it('carries an open emphasis over blanks and line ends, and over nothing else', () => {
+    holds([
+      ['**done** x', '2-6 done'],
+      ['** done** x', '3-7 done'],
+      ['**\ndone** x', '3-7 done'],
+      ['**\n- done** x'],
+      ['**\n> done** x'],
+      ['**done\ndone** x'],
+      ['**x\ndone** x'],
+      ['**x. done** x'],
+      ['**(done** x'],
+      ['**. done** x'],
+      // One emphasis opens a statement, and no list mark follows it.
+      ['***done*** x'],
+      ['**- done: x'],
+    ]);
+  });
+
+  it('takes no mark after a blank that is no space, tab or line end', () => {
+    holds([
+      [`${NBSP}done: y`, '1-5 done'],
+      [`${NBSP}- done: y`],
+      [`${NBSP}**done** y`],
+      // The blanks right after a stop belong to it.
+      [`x.${NBSP}- done: y`, '5-9 done'],
+      [`x. ${NBSP}**done** y`, '6-10 done'],
+      [`x. - ${NBSP}- done: y`],
+      // Those after a bracket do not.
+      [`(${NBSP}- done: y`],
+      [`[${NBSP}done: y`, '2-6 done'],
+      // A line end opens the next line whatever stood before it.
+      [`${NBSP}\n- done: y`, '4-8 done'],
+    ]);
+  });
+
+  it('qualifies a marker by each stop after it', () => {
+    holds([
+      ['done: y', '0-4 done'],
+      ['done：y', '0-4 done'],
+      ['done. y', '0-4 done'],
+      ['done - y', '0-4 done'],
+      ['done – y', '0-4 done'],
+      ['done — y', '0-4 done'],
+      ['done\n\n : y', '0-4 done'],
+      ['done -y'],
+      ['done –y'],
+      ['done —'],
+      ['done, y'],
+      ['done? y'],
+      ['done'],
+      ['DONE', '0-4 DONE'],
+    ]);
+  });
+
+  it('reads one parenthetical before the stop, on one line, in either bracket', () => {
+    holds([
+      ['done (a): x', '0-4 done'],
+      ['done (a) : x', '0-4 done'],
+      ['done(a): x', '0-4 done'],
+      ['done [2026-03]: x', '0-4 done'],
+      ['done (): x', '0-4 done'],
+      ['done (a\nb): x'],
+      ['done (a\rb): x', '0-4 done'],
+      ['done (a) (b): x'],
+      ['done (a: x'],
+      ['**done** (a) x', '2-6 done'],
+    ]);
+  });
+
+  it('reads a parenthetical of sixty characters and none of sixty-one', () => {
+    holds([
+      [`done (${'y'.repeat(60)}): x`, '0-4 done'],
+      [`done (${'y'.repeat(61)}): x`],
+    ]);
+  });
+
+  it('passes over the blanks and the parenthetical after a word of prose', () => {
+    holds([
+      // What stands in the parenthetical of a word that is no marker is not read.
+      ['done (moot: a) x'],
+      ['done (moot: a\nb) x', '6-10 moot'],
+      ['done\n  **moot** x'],
+      ['done x\n  **moot** x', '11-15 moot'],
+      // In that of a marker it is.
+      ['DONE (moot: a) x', '0-4 DONE', '6-10 moot'],
     ]);
   });
 });

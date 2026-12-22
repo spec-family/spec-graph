@@ -11,6 +11,18 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
+## Unreleased
+
+### Fixed
+
+- **A long comment or much code in an item no longer slows a run.** The
+  search for a marker such as `Resolved:` tried every way of sharing out the
+  blanks that stand for a masked comment, code span or fence: a comment of
+  200 lines after a sentence took about 4 seconds, and a code span of 4,000
+  characters about 35. Repeated list markers with several blanks after each
+  grew faster still. A body is now read in one walk, in time proportional to
+  its length (ADR-0017). The same markers are found at the same places.
+
 ## 0.32.0
 
 `check --release` answers from an account of the registers it gates, not

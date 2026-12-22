@@ -46,7 +46,7 @@ import type {
   UnformedLine,
   UnreadRegister,
 } from './types.js';
-import { EDGE_TRAITS } from './types.js';
+import { EDGE_TRAITS, LISTED_AT_MOST } from './types.js';
 import { formatRef } from './source.js';
 import { holdsCommit, type CommitHistory } from './history.js';
 import {
@@ -290,8 +290,6 @@ export interface RuleOptions {
   readonly projectRules?: readonly ProjectRule[] | undefined;
 }
 
-const DEFAULT_MAX_RELATED = 8;
-
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
 /* -------------------------------------------------------------------------- */
@@ -305,7 +303,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   // by exactly the machinery they already had.
   for (const rule of projectRules) severities[rule.id] = rule.severity;
   Object.assign(severities, options.severities ?? {});
-  const maxRelated = options.maxRelated ?? DEFAULT_MAX_RELATED;
+  const maxRelated = options.maxRelated ?? LISTED_AT_MOST;
   const out: Diagnostic[] = [];
   // A log is declared by `historyPatterns` or `@spec-history`, which is
   // configuration, and in a release run the configuration cannot loosen the
@@ -1198,7 +1196,7 @@ function releaseFindings(row: DocumentNode, word: string, closes: boolean, check
   // A row with no status has no cell to point at and no target, and is held
   // only as an untargeted row, at the row.
   const at = row.statusAt ?? row.at;
-  const { target, malformed } = releaseTargetOf(row.rawStatus);
+  const { target, malformed, more } = releaseTargetOf(row.rawStatus);
   for (const entry of malformed) {
     emit('malformed-release-target', () => ({
       message: entry.second
@@ -1210,6 +1208,17 @@ function releaseFindings(row: DocumentNode, word: string, closes: boolean, check
       hint: entry.second
         ? 'a row is closed before one release: keep the earliest target and remove the other'
         : 'write it as (before vX.Y.Z), a v and three numbers, such as (before v1.2.0)',
+    }));
+  }
+  if (more > 0) {
+    emit('malformed-release-target', () => ({
+      // "opens more" sorts after what the findings above say, so a report
+      // counts the rest under the ones it lists.
+      message: `"${row.id}" opens more release targets that are malformed, ${more} past the ${malformed.length} listed`,
+      at,
+      nodes: [row.id],
+      related: [],
+      hint: 'a row is closed before one release: keep one target, written as (before vX.Y.Z), and remove the others',
     }));
   }
   const release = check.release;

@@ -126,6 +126,22 @@ below that can is listed under Changed, with what to do.
   line, and each entry of `registers` carries `"form": "strict"`. Under
   `"any"`, the default, nothing changes, the JSON included.
 
+### Fixed
+
+- **A register row that opens thousands of release targets no longer ends
+  the run in a crash.** One row of 100 KB that wrote `(before ` over and over
+  without closing it ended `check` with exit 2, `RangeError: Invalid string
+  length` and no report, with `--release` or without, since 0.27.0, which
+  brought `malformed-release-target`. Each such target was a finding that
+  repeats the row's key and quotes the cell to its end. A row now gives
+  eight at the most, and a ninth that counts the rest,
+  `"K-1" opens more release targets that are malformed, 12492 past the 8
+  listed` (ADR-0032, amended 2026-12-22). A row with up to eight reads as it
+  did, and a target that reads is found wherever it stands in the cell.
+  Upgrading: a `--baseline` that accepted a row with ten or more holds a
+  larger count than the run finds, so `--ratchet` asks for it to be
+  recorded again.
+
 ## 0.31.0
 
 The configuration no longer decides what `check --release` answers: the

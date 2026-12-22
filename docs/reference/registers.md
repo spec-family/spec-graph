@@ -124,6 +124,7 @@ A row can name the release it must be closed before, in its status cell:
 - A parenthesis that opens with `before` and is not one, `(before 0.7)`,
   `(before v1.0.0-rc.1)`, or a second target in one cell, is
   `malformed-release-target`, a warning. A malformed target is no target.
+  A row lists eight of them, and one more finding counts the rest.
   The syntax is fixed; no configuration changes it. Under `--release` it is
   an error whatever `strict` and `severities` say, on any row, open or
   closed: the release it names cannot be read.

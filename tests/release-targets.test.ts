@@ -21,6 +21,14 @@ const header = ['| Key | Problem | Status |', '| :--- | :--- | :--- |'];
 const register = (...rows: string[]): string => ['# Review', '', ...header, ...rows, ''].join('\n');
 const version = (text: string): Version => parseRelease(text)!;
 
+/** What a report holds past what `analysed` answers, none of it read here. */
+const REST_OF_REPORT = {
+  files: [],
+  summary: { documents: 0, items: 0, edges: 0, openObligations: 0, errors: 0, warnings: 0, infos: 0, durationMs: 0 },
+  problems: [],
+  ok: true,
+};
+
 function analysed(review: string, release: string | null = null, config: RegistersConfig = CONFIG) {
   const check = createRegisterCheck(config, release === null ? null : version(release))!;
   const result = analyseSources([{ path: 'review.md', text: review }], { registers: check });
@@ -52,7 +60,7 @@ describe('a release target', () => {
 
   it('is none where nothing opens with the word before', () => {
     for (const cell of ['decided', 'decided before v0.6.0', 'decided (beforehand)', 'decided (as before v0.6.0)', 'decided (v0.6.0)', 'decided (beforev1.0.0)', '', null]) {
-      expect(releaseTargetOf(cell)).toEqual({ target: null, malformed: [] });
+      expect(releaseTargetOf(cell)).toEqual({ target: null, malformed: [], more: 0 });
     }
   });
 
@@ -70,7 +78,7 @@ describe('a release target', () => {
       ['decided (before)', '(before)'],
       ['decided (before v1.0.0  ', '(before v1.0.0'],
     ] as const) {
-      expect(malformed(cell)).toEqual({ target: null, malformed: [{ text, second: false }] });
+      expect(malformed(cell)).toEqual({ target: null, malformed: [{ text, second: false }], more: 0 });
     }
   });
 
@@ -78,11 +86,39 @@ describe('a release target', () => {
     expect(releaseTargetOf('decided (before v1.0.0) (before v0.9.0)')).toEqual({
       target: { major: 1, minor: 0, patch: 0 },
       malformed: [{ text: '(before v0.9.0)', second: true }],
+      more: 0,
     });
     expect(releaseTargetOf('decided (before 0.9) (before v1.0.0)')).toEqual({
       target: { major: 1, minor: 0, patch: 0 },
       malformed: [{ text: '(before 0.9)', second: false }],
+      more: 0,
     });
+  });
+
+  it('is closed by the first parenthesis after it, one inside another by the same one', () => {
+    expect(releaseTargetOf('open) (before (before v1.0.0) b) (before 0.7) (before x')).toEqual({
+      target: { major: 1, minor: 0, patch: 0 },
+      malformed: [
+        { text: '(before (before v1.0.0)', second: false },
+        { text: '(before 0.7)', second: false },
+        { text: '(before x', second: false },
+      ],
+      more: 0,
+    });
+  });
+
+  it('is looked for past the malformed ones that are kept, and the rest are counted', () => {
+    const read = (cell: string) => {
+      const { target, malformed, more } = releaseTargetOf(cell);
+      return [target === null ? null : target.minor, malformed.length, malformed.at(-1)!.text, more];
+    };
+    const opened = (count: number) => Array.from({ length: count }, (_, i) => `(before ${i + 1})`).join(' ');
+    expect(read(opened(8))).toEqual([null, 8, '(before 8)', 0]);
+    expect(read(opened(9))).toEqual([null, 8, '(before 8)', 1]);
+    expect(read(`${opened(9)} (before v0.6.0)`)).toEqual([6, 8, '(before 8)', 1]);
+    // A second target that reads is one of them.
+    expect(read(`${opened(8)} (before v0.6.0) (before v0.7.0)`)).toEqual([6, 8, '(before 8)', 1]);
+    expect(read(`(before v0.6.0) ${'(before v0.7.0) '.repeat(10)}`)).toEqual([6, 8, '(before v0.7.0)', 2]);
   });
 });
 
@@ -188,6 +224,30 @@ describe('malformed-release-target', () => {
     ]);
   });
 
+  it('is eight findings of a row at the most, and one that counts the rest and is told from them by nothing but what it says', () => {
+    const many = (count: number, options = {}) => {
+      const opened = Array.from({ length: count }, (_, i) => `(before ${i + 1})`).join(' ');
+      return analyseSources([{ path: 'review.md', text: register(`| \`refund-fee\` | Fees. | open ${opened} |`) }], { registers: createRegisterCheck(CONFIG), ...options }).diagnostics;
+    };
+    expect(many(8).map((d) => d.message)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `"refund-fee" opens a release target that does not read as (before vX.Y.Z): "(before ${i + 1})"`),
+    );
+    const eleven = many(11);
+    expect(eleven.slice(0, 8).map((d) => d.message)).toEqual(many(8).map((d) => d.message));
+    expect(eleven.slice(8)).toEqual([
+      {
+        ...eleven[0],
+        message: '"refund-fee" opens more release targets that are malformed, 3 past the 8 listed',
+        hint: 'a row is closed before one release: keep one target, written as (before vX.Y.Z), and remove the others',
+      },
+    ]);
+    expect(many(9).at(-1)!.message).toBe('"refund-fee" opens more release targets that are malformed, 1 past the 8 listed');
+    // "maxRelated" is how many places a finding lists, and hides no target.
+    expect(many(11, { maxRelated: 1 })).toEqual(eleven);
+    expect(many(11, { severities: { 'malformed-release-target': 'error' } }).map((d) => d.severity)).toEqual(Array(9).fill('error'));
+    expect(many(11, { severities: { 'malformed-release-target': 'off' } })).toEqual([]);
+  });
+
   it('is not read in a register nobody configured', () => {
     const { diagnostics } = analyseSources([{ path: 'review.md', text: register('| `refund-fee` | Fees. | open (before v0.7) |') }]);
     expect(diagnostics.map((d) => d.rule)).toEqual([]);
@@ -260,6 +320,38 @@ describe('a release run', () => {
     }
   });
 
+  it('waits on a target written after more malformed ones than are listed, alone where a --rule for the run passes over those', async () => {
+    const { mkdir, rm, writeFile } = await import('node:fs/promises');
+    const root = `tests/fixtures/.tmp/release-past-the-list-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(root, { recursive: true });
+      await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: CONFIG }));
+      const reported = async (...argv: string[]): Promise<[number, string[]]> => {
+        let out = '';
+        const code = await main({ argv: ['check', ...argv, '--format', 'json'], cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
+        return [code, JSON.parse(out).findings.map((d: { rule: string; severity: string }) => `${d.rule} ${d.severity}`)];
+      };
+      for (const count of [8, 9, 20]) {
+        await writeFile(`${root}/review.md`, register(`| \`refund-fee\` | Fees. | open ${'(before later) '.repeat(count)}(before v0.6.0) |`));
+        const listed = Array(Math.min(count, 9)).fill('malformed-release-target');
+        const errors = listed.map((rule) => `${rule} error`);
+        expect(await reported('--release', '0.6.0')).toEqual([EXIT_FAILED, [...errors, 'unmet-release-target error']]);
+        expect(await reported('--release', '0.6.0', '--rule', 'malformed-release-target=off')).toEqual([EXIT_FAILED, ['unmet-release-target error']]);
+        expect(await reported('--release', '0.6.0', '--rule', 'malformed-release-target=warn')).toEqual([
+          EXIT_FAILED,
+          ['unmet-release-target error', ...listed.map((rule) => `${rule} warning`)],
+        ]);
+        // Before the release the target names, the malformed ones alone fail
+        // the run, the one that counts the rest with them.
+        expect(await reported('--release', '0.5.0')).toEqual([EXIT_FAILED, errors]);
+        expect((await reported('--release', '0.5.0', '--rule', 'malformed-release-target=warn'))[0]).toBe(EXIT_OK);
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('fails on a row the release waits on whatever strict and the configuration say, and only a --rule for the run lowers it (ADR-0032, amended 2026-12-19)', async () => {
     const { mkdir, rm, writeFile } = await import('node:fs/promises');
     const root = `tests/fixtures/.tmp/release-unmet-${process.pid}`;
@@ -293,6 +385,34 @@ describe('a release run', () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('a row of 100,000 characters', () => {
+  const long = (unit: string, size = 100_000): string => unit.repeat(size / unit.length);
+  const key = `K-${'a'.repeat(50_000)}1`;
+
+  // A finding for every one of these targets said up to 7,800 times the
+  // register, and a check of the first ended in a RangeError: its report was
+  // more than one string holds. A finding says its key twice, in its message
+  // and its nodes, and quotes no more than the status.
+  it.each<readonly [string, string, string]>([
+    ['targets nothing closes', 'K-1', long('(before ')],
+    ['targets nothing closes, under a long key', key, long('(before ', 50_000)],
+    ['targets one parenthesis closes', 'K-1', `${long('(before ')})`],
+    ['malformed targets', 'K-1', long('(before x) ', 99_000)],
+    ['malformed targets, under a long key', key, long('(before x) ', 49_500)],
+    ['second targets, under a long key', key, long('(before v1.0.0) ', 48_000)],
+  ])('says no more of it than nine findings can: %s', (_, name, status) => {
+    const review = register(`| ${name} | A | open ${status} |`);
+    const result = analysed(review, '0.5.0');
+    const { diagnostics } = result;
+    expect(diagnostics.length).toBe(9);
+    const said = diagnostics.reduce((sum, d) => sum + d.message.length + d.nodes.join('').length, 0);
+    expect(said).toBeLessThan(9 * 2 * review.length);
+    const report = { ...result, ...REST_OF_REPORT, release: '0.5.0', registers: summariseRegisters(result.corpus, result.check) };
+    expect(JSON.parse(formatJson(report)).findings.length).toBe(9);
+    expect(formatReport(report, { ascii: true })).toContain('more release targets that are malformed');
   });
 });
 
@@ -401,11 +521,8 @@ describe('the open rows of a register', () => {
     const { check, ...rest } = analysed(review, null, { ...CONFIG, untargeted: 'major' });
     const result = {
       ...rest,
+      ...REST_OF_REPORT,
       registers: summariseRegisters(rest.corpus, check),
-      files: [],
-      summary: { documents: 0, items: 0, edges: 0, openObligations: 0, errors: 0, warnings: 0, infos: 0, durationMs: 0 },
-      problems: [],
-      ok: true,
     };
     expect(formatReport(result, { ascii: true })).toContain('untargeted: 1 open, blocking the next major - refund-none');
     const two = analysed(register('| `refund-none` | None. | decided |', '| `refund-also` | Also. | open |'), null, { ...CONFIG, untargeted: 'major' });

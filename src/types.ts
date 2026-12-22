@@ -664,6 +664,13 @@ export interface RelatedLocation {
   readonly note: string;
 }
 
+/**
+ * How many of one kind a check lists where a document can hold any number of
+ * them, before it counts the rest: the related places of a finding, unless
+ * `maxRelated` says otherwise, and the malformed release targets of a row.
+ */
+export const LISTED_AT_MOST = 8;
+
 export interface Diagnostic {
   readonly rule: AnyRuleId;
   readonly severity: Exclude<Severity, 'off'>;

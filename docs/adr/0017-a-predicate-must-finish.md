@@ -256,6 +256,32 @@ much as a rule nobody tested.**
       The ceiling refuses the pathological case and nothing between "fine" and
       "refused" has been observed, so a warning would be a number invented to
       have something to say.
+- [ ] Should a register row's key and an `id:` have a length past which they
+  name nothing, and are a finding? Every rule that gives one finding for
+  each thing a document names repeats the document's id in it, and nothing
+  bounds an id, so what the findings say grows with the square of a
+  document that has a long one. Measured on 2026-12-22 over about 100 KB of
+  one row or one document, as the characters its findings hold together:
+
+  | Rule | Findings | A short id | An id of 50,000 characters |
+  | :--- | ---: | ---: | ---: |
+  | `broken-reference`, numbers | 6,250 | 1.3 M | 313.8 M |
+  | `broken-reference`, links | 4,647 | 0.5 M | 232.8 M |
+  | `missing-path` | 3,651 | 0.9 M | 183.4 M |
+  | `missing-command` | 3,408 | 0.9 M | 171.3 M |
+  | `unknown-commit` | 3,007 | 0.4 M | 150.8 M |
+  | `missing-import` | 2,840 | 0.9 M | 142.9 M |
+  | `unrecorded-figure` | 1,389 | 0.2 M | 69.7 M |
+  | `stale-premise`, over 500 documents | 500 | 0.1 M | 50.1 M |
+  | `ghost-handover`, over 500 documents | 500 | 0.1 M | 25.1 M |
+
+  With a short id each is linear. A key of 100,000 characters over 8,000
+  broken links ends `--format json` in `RangeError: Invalid string length`,
+  which `malformed-release-target` reached with no long key at all, until
+  [ADR-0032](0032-a-row-can-name-the-release-it-blocks.md), amended
+  2026-12-22, bounded its findings. One bound on the id closes the table;
+  a bound in each rule would be nine, and miss the next. It refuses a
+  document that is read today, so it needs a decision of its own.
 
 ## See also
 

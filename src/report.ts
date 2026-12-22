@@ -359,10 +359,12 @@ function severityMark(severity: Exclude<Severity, 'off'>, paint: Painter, marks:
  */
 function accountLine(release: string, account: ReleaseAccount): string {
   const { unread, uncounted, malformed, blocking } = account;
+  const unformed = account.unformed ?? [];
   const parts = [
     unread.length > 0 ? `${unread.length} ${plural(unread.length, 'register')} unread` : 'every register read',
     uncounted.length > 0 ? `${uncounted.length} ${plural(uncounted.length, 'row')} uncounted` : 'every row counted',
     ...(malformed.length > 0 ? [`${malformed.length} ${plural(malformed.length, 'target')} malformed`] : []),
+    ...(unformed.length > 0 ? [`${unformed.length} ${plural(unformed.length, 'register')} outside the form`] : []),
     blocking.length > 0 ? `${blocking.length} open ${plural(blocking.length, 'row reaches', 'rows reach')} it` : 'no open row reaches it',
   ];
   const waived = account.waived.length > 0 ? ` (waived: ${account.waived.join(', ')})` : '';

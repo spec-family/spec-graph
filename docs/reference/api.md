@@ -28,6 +28,12 @@ table in. A pattern that matches no register is placed at `configFile`,
 `.spec-graph.json` unless set: a caller that builds `registers` in code
 names the file they came from.
 
+Where `registers.form` is `"strict"`
+([ADR-0036](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0036-a-register-can-be-held-to-a-form-github-renders-as-it-is-read.md)),
+`account` also has `unformed`, the first line of each register outside the
+form, and `analyseSources()` reads it from the source texts it was given,
+as `analyse()` does from the files.
+
 The graph, the scanner, the selector engine and every vocabulary table are
 exported. Reporters, editor extensions and custom rules are all first-class.
 

@@ -321,6 +321,8 @@ export interface RegistersConfig {
   readonly statuses: Readonly<Record<string, { readonly closes?: boolean | undefined; readonly needs?: readonly RegisterNeed[] | undefined }>>;
   /** `"major"`: an open row with no release target blocks the next major release (ADR-0032). */
   readonly untargeted?: 'major' | undefined;
+  /** `"strict"`: each register is held to a form GitHub renders as spec-graph reads it (ADR-0036). */
+  readonly form?: 'any' | 'strict' | undefined;
 }
 
 /**
@@ -627,6 +629,7 @@ export type RuleId =
   | 'unmet-release-target'
   | 'unread-register'
   | 'uncounted-register-row'
+  | 'malformed-register-line'
   | 'incomplete-protocol'
   | 'undated-result'
   | 'target-without-protocol'
@@ -785,6 +788,57 @@ export interface UncountedLine {
   readonly cause: UncountedCause;
 }
 
+/**
+ * Why a line of a strict register is outside its form (ADR-0036). The reason
+ * words the finding and its hint; the line is outside the form for what the
+ * form admits, not for what a reason names, so a construct nobody listed
+ * still has one. The last three are the agreement: a row spec-graph read
+ * that the form reader read otherwise.
+ */
+export type FormReason =
+  | 'character'
+  | 'indented'
+  | 'trailing-space'
+  | 'definition'
+  | 'line-start'
+  | 'no-text'
+  | 'heading'
+  | 'list-item'
+  | 'front-matter'
+  | 'front-matter-header'
+  | 'fence'
+  | 'unclosed-fence'
+  | 'fence-closer'
+  | 'comment'
+  | 'table-start'
+  | 'header'
+  | 'delimiter'
+  | 'table-end'
+  | 'row'
+  | 'key'
+  | 'unknown-status'
+  | 'open-status'
+  | 'closed-status'
+  | 'plain-text'
+  | 'backslash'
+  | 'code-span'
+  | 'link'
+  | 'autolink'
+  | 'target'
+  | 'row-unread'
+  | 'key-differs'
+  | 'status-differs';
+
+/** The first line of a strict register outside its form (ADR-0036). */
+export interface UnformedLine {
+  readonly file: string;
+  /** 1-based. */
+  readonly line: number;
+  readonly reason: FormReason;
+  /** What the reason names on the line: the character, the word or the key spec-graph reports; empty where it names none. */
+  readonly detail: string;
+}
+
 /** A row of a register whose release target does not read, or an open row the release reaches (ADR-0035). */
 export interface AccountedRow {
   readonly file: string;
@@ -805,6 +859,8 @@ export interface ReleaseAccount {
   readonly malformed: readonly AccountedRow[];
   /** `target` is `null` for an untargeted row the next major reaches. */
   readonly blocking: readonly (AccountedRow & { readonly target: string | null })[];
+  /** The first line outside the form of each strict register (ADR-0036); absent where no register is held to it. */
+  readonly unformed?: readonly UnformedLine[] | undefined;
   /** The rules of the legs a `--rule` typed for a release run lowered, whether or not their leg holds an entry. */
   readonly waived: readonly RuleId[];
   /** Whether every leg is empty or waived. */

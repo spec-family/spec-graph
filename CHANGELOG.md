@@ -114,6 +114,18 @@ below that can is listed under Changed, with what to do.
   or later: an older release runs the older gate over the same command and
   says nothing of what it did not read.
 
+### Added
+
+- **`"form": "strict"` in `registers`** holds each register to a form
+  GitHub renders as spec-graph reads it (ADR-0036), an allowlist of eight
+  line kinds and a closed inline grammar, and checks that each row
+  spec-graph reads is the one the form reads, key and status word alike.
+  The first line outside the form is `malformed-register-line`, a
+  warning in an ordinary `check` and an error in a release run, the
+  account's fifth list. The JSON names both: `account.unformed` holds the
+  line, and each entry of `registers` carries `"form": "strict"`. Under
+  `"any"`, the default, nothing changes, the JSON included.
+
 ## 0.31.0
 
 The configuration no longer decides what `check --release` answers: the

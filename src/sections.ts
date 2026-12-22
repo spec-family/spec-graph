@@ -423,7 +423,8 @@ export function cellText(cell: TableCell): string {
   return flatten(cell.text);
 }
 
-interface TableSchema {
+/** What spec-graph reads each column of a table as, by index. */
+export interface TableSchema {
   readonly id: number;
   readonly status: number | null;
   readonly title: number | null;
@@ -431,13 +432,22 @@ interface TableSchema {
 }
 
 function readSchema(table: Table): TableSchema | null {
+  return schemaOf(table.headers.map((header) => header.text));
+}
+
+/**
+ * The schema a row of headers reads as, or `null` where they are no
+ * register's. A strict register asks it of its own header and of its front
+ * matter's keys, which GitHub's file view draws as a header (ADR-0036).
+ */
+export function schemaOf(headers: readonly string[]): TableSchema | null {
   let id: number | null = null;
   let status: number | null = null;
   let title: number | null = null;
   const relations: [number, { kind: EdgeKind; inverted: boolean }][] = [];
 
-  table.headers.forEach((header, column) => {
-    const name = normaliseHeader(header.text);
+  headers.forEach((header, column) => {
+    const name = normaliseHeader(header);
     if (id === null && ID_COLUMNS.test(name)) {
       id = column;
       return;
@@ -460,6 +470,12 @@ function readSchema(table: Table): TableSchema | null {
   if (status === null && relations.length === 0) return null;
   return { id, status, title, relations };
 }
+
+/** Whether a header names a row's identifier, as `ID_COLUMNS` reads one. */
+export const isIdHeader = (text: string): boolean => ID_COLUMNS.test(normaliseHeader(text));
+
+/** Whether a header names a row's status, as `STATUS_COLUMNS` reads one. */
+export const isStatusHeader = (text: string): boolean => STATUS_COLUMNS.test(normaliseHeader(text));
 
 function normaliseHeader(text: string): string {
   return flatten(text)

@@ -1,0 +1,62 @@
+<h1>Cache review</h1>
+<p>The open questions of the cache, and what closed them. A row opens a<br>
+target as <code class="notranslate">open (before v3.1.0)</code>, which this line quotes in a code span.</p>
+<ul>
+<li>Each row has a key, a problem and a status.</li>
+<li>A closed row cites what closed it: see <a href="notes.md">the notes</a>.</li>
+</ul>
+<ol>
+<li>Read the table below.</li>
+</ol>
+
+<h2>Rows</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th align="left">Key</th>
+<th align="left">Problem</th>
+<th align="left">Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left"><a id="user-content-cache-limit"></a><code class="notranslate">cache-limit</code></td>
+<td align="left">The cache grows <em>without</em> a bound.</td>
+<td align="left">open (before v3.1.0)</td>
+</tr>
+<tr>
+<td align="left"><code class="notranslate">cache-key</code></td>
+<td align="left">Two entries share a key, | escaped.</td>
+<td align="left">done: fixed in <a href="changes.md">the change</a></td>
+</tr>
+<tr>
+<td align="left">K-3</td>
+<td align="left">A <em>plain</em> key, and <del>struck</del> text.</td>
+<td align="left">decided</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<pre lang="text" class="notranslate"><code class="notranslate">| not | a | table, as no delimiter row follows |
+</code></pre>
+<h2>Closed</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>ID</th>
+<th>Decision</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D-1</td>
+<td>Keep the cache small.</td>
+<td>done (before v3.1.0)</td>
+</tr>
+<tr>
+<td>D-2</td>
+<td>Read <code class="notranslate">a|b</code> in a code span.</td>
+<td>done; see <code class="notranslate">x</code></td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>

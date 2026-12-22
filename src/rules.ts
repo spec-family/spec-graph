@@ -33,6 +33,7 @@ import type {
   Diagnostic,
   DocumentNode,
   Edge,
+  FormReason,
   ItemNode,
   PathMention,
   RelatedLocation,
@@ -42,6 +43,7 @@ import type {
   SpecNode,
   UncountedCause,
   UncountedLine,
+  UnformedLine,
   UnreadRegister,
 } from './types.js';
 import { EDGE_TRAITS } from './types.js';
@@ -90,6 +92,7 @@ export const DEFAULT_SEVERITIES: Readonly<Record<RuleId, Severity>> = Object.fre
   'unmet-release-target': 'error',
   'unread-register': 'warn',
   'uncounted-register-row': 'warn',
+  'malformed-register-line': 'warn',
   'incomplete-protocol': 'error',
   'undated-result': 'error',
   'target-without-protocol': 'error',
@@ -128,6 +131,7 @@ export const RULE_DESCRIPTIONS: Readonly<Record<RuleId, string>> = Object.freeze
   'unmet-release-target': 'under check --release, an open row of a configured register must be closed before that release',
   'unread-register': 'a file registers.files matches is one the run reads a register table in, and each pattern there matches a file',
   'uncounted-register-row': 'each table line of a configured register is a register table\'s header or delimiter row, or a row the graph counts',
+  'malformed-register-line': 'each line of a register held to the strict form is one GitHub renders as spec-graph reads it',
   'incomplete-protocol': 'a measurement protocol lacks a field the configuration asks of it',
   'undated-result': 'a measurement protocol gives a result that names no date and does not say none yet',
   'target-without-protocol': 'a claim whose label asks for a measurement cites no protocol',
@@ -175,6 +179,7 @@ export const RULE_DECISIONS: Readonly<Record<RuleId, string>> = Object.freeze({
   'unmet-release-target': 'docs/adr/0032-a-row-can-name-the-release-it-blocks.md',
   'unread-register': 'docs/adr/0035-a-release-is-an-account-of-its-registers.md',
   'uncounted-register-row': 'docs/adr/0035-a-release-is-an-account-of-its-registers.md',
+  'malformed-register-line': 'docs/adr/0036-a-register-can-be-held-to-a-form-github-renders-as-it-is-read.md',
   'incomplete-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'undated-result': 'docs/adr/0028-a-figure-rests-on-a-record.md',
   'target-without-protocol': 'docs/adr/0028-a-figure-rests-on-a-record.md',
@@ -257,6 +262,8 @@ export interface RuleOptions {
   readonly unreadRegisters?: readonly UnreadRegister[] | undefined;
   /** The account's `uncounted` leg: each table line of a read register no counted row explains (ADR-0035). */
   readonly uncountedRows?: readonly UncountedLine[] | undefined;
+  /** The account's `unformed` leg: the first line of each strict register outside its form (ADR-0036). */
+  readonly unformedLines?: readonly UnformedLine[] | undefined;
   /** The measurement protocols and the claims and figures held to them (ADR-0028). */
   readonly protocols?: ProtocolCheck | undefined;
   /** The documents that orient a reader, and where a bare file name is looked for (ADR-0029). */
@@ -339,6 +346,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   registerFindings(corpus, options, emit);
   unreadRegisters(options, emit);
   uncountedRows(options, emit);
+  unformedLines(options, emit);
   protocolFindings(graph, corpus, options, emit);
   missingPaths(corpus, options, emit);
   missingImports(corpus, options, emit);
@@ -349,10 +357,26 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
 
   // One defect is one finding: a row left out for its key is said once, by
   // `duplicate-key` where that is an error, and by its line where the rule
-  // was lowered. What is shown alone: the exit reads the account.
+  // was lowered; a line of a strict register the account already holds as
+  // uncounted, or whose target does not read, is said by that finding alone,
+  // unless a `--rule` lowered that finding and not the form's: an error
+  // behind a warning would fail a run that shows no error.
+  // What is shown alone: the exit reads the account.
   const keyed = new Set(out.filter((finding) => finding.rule === 'duplicate-key' && finding.severity === 'error').map(lineOf));
-  return sortDiagnostics(out.filter((finding) => finding.rule !== 'uncounted-register-row' || !keyed.has(lineOf(finding))));
+  const saying = out.filter((finding) => SAID_BEFORE_FORM.has(finding.rule));
+  const said = new Set(saying.map(lineOf));
+  const saidAsError = new Set(saying.filter((finding) => finding.severity === 'error').map(lineOf));
+  return sortDiagnostics(
+    out.filter((finding) => {
+      if (finding.rule === 'uncounted-register-row') return !keyed.has(lineOf(finding));
+      if (finding.rule !== 'malformed-register-line') return true;
+      return !(finding.severity === 'error' ? saidAsError : said).has(lineOf(finding));
+    }),
+  );
 }
+
+/** The findings that say what a line outside the strict form would say again. */
+const SAID_BEFORE_FORM: ReadonlySet<AnyRuleId> = new Set<AnyRuleId>(['uncounted-register-row', 'malformed-release-target']);
 
 /** A finding's file and line, as one key. */
 const lineOf = (finding: Diagnostic): string => `${finding.at.file}:${finding.at.span.start.line}`;
@@ -1290,6 +1314,117 @@ function uncountedRows(options: RuleOptions, emit: Emit): void {
     }));
   }
 }
+
+/**
+ * The first line of each register held to the strict form outside it
+ * (ADR-0036), where the line is, with the reason the form refuses it.
+ */
+function unformedLines(options: RuleOptions, emit: Emit): void {
+  for (const line of options.unformedLines ?? []) {
+    const [why, hint] = FORM_BECAUSE[line.reason](line.detail);
+    emit('malformed-register-line', () => ({
+      message: `this line of a strict register is outside the form GitHub renders as spec-graph reads it: ${why}`,
+      at: { file: line.file, span: { start: { offset: 0, line: line.line, column: 1 }, end: { offset: 0, line: line.line, column: 1 } } },
+      nodes: [],
+      target: `${line.file}:${line.line}`,
+      related: [],
+      hint,
+    }));
+  }
+}
+
+const FORM_BECAUSE: Readonly<Record<FormReason, (detail: string) => readonly [string, string]>> = {
+  character: (detail) => [`it holds ${detail}, a character the form admits nowhere`, `remove ${detail}, or write what it stands for in words`],
+  indented: () => [
+    'it opens with a space or a tab, which GitHub reads as indented code or as part of the block above',
+    'start the line at its first column',
+  ],
+  'trailing-space': () => ['it ends with a space, and two there make a line break', 'remove the spaces at the end of the line'],
+  definition: () => ['it holds ]:, which GitHub can read as a link definition and hide', 'reword the line so that ]: is not in it'],
+  'line-start': (detail) => [
+    `it opens with ${detail}, which no line of the form opens with`,
+    'open the line with a letter or a digit, or write it as a heading, a list item or a table row',
+  ],
+  'no-text': () => ['it holds no letter or digit, so GitHub can read it as a rule or an underline', 'write words on the line, or remove it'],
+  heading: () => ['it opens with # and is no heading of one to six # and a space', 'write the heading as one to six #, a space and its text'],
+  'list-item': () => [
+    'it opens with a numbered marker the form reads no list item from',
+    'write a numbered item as its number, a full stop, a space and its text',
+  ],
+  'front-matter': (detail) => [
+    detail === '' ? 'its front matter is not the form\'s' : `its front matter gives ${detail} twice`,
+    'write front matter as id, title, status or date, each once, a colon, a space and plain words, closed by ---',
+  ],
+  'front-matter-header': () => [
+    "its front matter's keys read as a register's header, which GitHub shows as a table no row of which is counted",
+    'keep id and status out of the same front matter',
+  ],
+  fence: () => [
+    'it opens a code fence other than three backticks or tildes alone or with text, md, json, ts, js, sh or yaml',
+    'write the fence as ``` or ~~~, with at most one of those words',
+  ],
+  'unclosed-fence': () => ['it opens a code fence no line closes', 'close the fence with a line of the three characters that opened it'],
+  'fence-closer': () => [
+    'GitHub can close the code fence at this line, and spec-graph does not',
+    'close the fence with the three characters that opened it alone, or put words on this line',
+  ],
+  comment: () => [
+    'it is an HTML comment other than a whole-line @spec-edge directive between blank lines',
+    'remove the comment, or write it as a @spec-edge directive with a blank line on each side',
+  ],
+  'table-start': () => ['a table starts right under a line of text, which GitHub can take the header from', 'put a blank line above the table'],
+  header: (detail) => [
+    detail === ''
+      ? "its table header is no register's header of the form, one key column and one status column"
+      : `its table header's cell ${detail} holds markup, or names a key or a status column twice`,
+    "write the header in plain words, each cell between | and padded by spaces, with one key column and one status column",
+  ],
+  delimiter: () => ["the line under a register's header is no delimiter row of as many cells", 'write the delimiter row as | --- | for each cell of the header'],
+  'table-end': () => [
+    "a register's table goes on at a line that is no row, which GitHub reads as a row and spec-graph does not",
+    'put a blank line between the table and what follows it',
+  ],
+  row: () => [
+    "the row is not as many cells as the header, each between | and padded by spaces, and a | in a code span splits a cell",
+    'give the row one cell for each header cell, and write a | in a cell as \\|',
+  ],
+  key: (detail) => [
+    `its key cell ${detail} is no key of the form`,
+    'write the key as letters, digits, ., / and -, plain or in backticks, after <a id="KEY"></a> only where the anchor names the same key',
+  ],
+  'unknown-status': (detail) => [
+    detail === ''
+      ? 'its status cell opens with no word'
+      : `its status cell opens with "${detail}", which is no configured status word as the configuration writes it`,
+    'open the status cell with a word from registers.statuses, written as it is there',
+  ],
+  'open-status': (detail) => [
+    `the open row's status "${detail}" holds more than its word and its target`,
+    'write the status as its word alone, or its word, a space and (before vX.Y.Z)',
+  ],
+  'closed-status': (detail) => [
+    `the closed row's status "${detail}" runs on from its word, or names its target otherwise than once as (before vX.Y.Z)`,
+    'follow the word with a colon, a semicolon, a comma or a space, and write a target at most once, as (before vX.Y.Z)',
+  ],
+  'plain-text': (detail) => [`it holds ${detail}, which the form reads only in a code span`, `put ${detail} in a code span`],
+  backslash: () => [
+    'it holds a backslash before something other than ASCII punctuation or @, at its end, or as \\\\| in a table row',
+    'escape only ASCII punctuation other than @, or put the text in a code span',
+  ],
+  'code-span': () => ['it opens a code span that no run of as many backticks closes on the line', 'close the code span with as many backticks as opened it'],
+  link: () => [
+    'it holds an image, a footnote, a nested link or a bracket with no (destination) right after it',
+    'write a link as [label](destination), or escape the bracket as \\[',
+  ],
+  autolink: () => ['it holds :// or www. outside a code span, which GitHub can turn into a link', "put the address in a code span or a link's destination"],
+  target: () => [
+    'it opens a release target outside a status cell or a code span, or one that shows only once GitHub renders the line',
+    'quote a target outside the status cell in a code span, and write it in the status cell as (before vX.Y.Z)',
+  ],
+  'row-unread': (detail) => [`spec-graph reads a row ${detail} here, and the form reads none`, "write the row as a row of a register's table"],
+  'key-differs': (detail) => [`spec-graph reads this row's key as ${detail}, not as it is written`, `write the key as ${detail}`],
+  'status-differs': (detail) => [`spec-graph reads this row's status word as ${detail}, not as it is written`, `write the status word as ${detail}`],
+};
 
 const LINE_ROLES: Readonly<Record<UncountedLine['role'], string>> = {
   header: 'table header',

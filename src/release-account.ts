@@ -2,30 +2,33 @@
  * A release as an account of its registers (ADR-0035).
  *
  * What is there less what was read, the table lines no counted row explains,
- * and the counted rows whose target does not read or that the release
- * reaches. Each leg is read from what the run holds, never from the findings,
- * so nothing that lowers or hides a finding moves the answer: only a `--rule`
- * typed for the run waives a leg, and the account says which.
+ * the counted rows whose target does not read or that the release reaches,
+ * and, where the registers are held to the strict form, the first line of
+ * each outside it (ADR-0036). Each leg is read from what the run holds,
+ * never from the findings, so nothing that lowers or hides a finding moves
+ * the answer: only a `--rule` typed for the run waives a leg, and the
+ * account says which.
  *
  * Pure: the walks that say what is there are the runner's, and this module
  * reads only the text the run already read.
  */
 
 import type { ScannedDocument } from './markdown.js';
+import { firstUnformed } from './register-form.js';
 import { blocksRelease, formatVersion, registerRows, releaseTargetOf, statusWord, type RegisterCheck } from './registers.js';
 import type { ResolvedCorpus } from './resolve.js';
 import { findSkippedRows, isRegisterTable } from './sections.js';
-import type { AccountedRow, DocumentNode, ReleaseAccount, RuleId, UncountedCause, UncountedLine, UnreadRegister } from './types.js';
+import type { AccountedRow, DocumentNode, ReleaseAccount, RuleId, UncountedCause, UncountedLine, UnformedLine, UnreadRegister } from './types.js';
 import { splitLines } from './vendor/spec-core/text/index.js';
 
 /** What a table line is to the reader: a table's header, its delimiter row, or a line of its body. */
 export type LineRole = UncountedLine['role'];
 
 /** The rules whose findings say why a leg is not empty, leg by leg: a typed `--rule` lowering one waives its leg. */
-export const ACCOUNT_RULES: readonly AccountRule[] = ['unread-register', 'uncounted-register-row', 'malformed-release-target', 'unmet-release-target'];
+export const ACCOUNT_RULES: readonly AccountRule[] = ['unread-register', 'uncounted-register-row', 'malformed-release-target', 'unmet-release-target', 'malformed-register-line'];
 
 /** A rule that names a leg of the account. */
-type AccountRule = Extract<RuleId, 'unread-register' | 'uncounted-register-row' | 'malformed-release-target' | 'unmet-release-target'>;
+type AccountRule = Extract<RuleId, 'unread-register' | 'uncounted-register-row' | 'malformed-release-target' | 'unmet-release-target' | 'malformed-register-line'>;
 
 /** A register file the run made a document of, with what the scanner read of its text. */
 export interface ReadRegister {
@@ -55,15 +58,21 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
   const { check } = input;
   const rows = registerRows(input.corpus, check);
   const rowLines = linesByFile(rows.map((row) => row.at));
+  const fileRows = rowsByFile(rows);
   const leftOut = linesByFile(input.corpus.duplicates.filter((duplicate) => duplicate.row === true).map((duplicate) => duplicate.at));
   const unread = [...input.unread];
   const uncounted: UncountedLine[] = [];
+  const unformed: UnformedLine[] = [];
   for (const { path, scanned } of input.registers) {
     if (!scanned.tables.some(isRegisterTable)) {
       unread.push({ reason: 'no-table', path });
       continue;
     }
     uncounted.push(...uncountedLines(path, scanned, rowLines.get(path) ?? NONE, leftOut.get(path) ?? NONE));
+    if (check.strict) {
+      const first = firstUnformed(path, scanned, fileRows.get(path) ?? [], check);
+      if (first !== null) unformed.push(first);
+    }
   }
   const malformed = rows.filter((row) => releaseTargetOf(row.rawStatus).malformed.length > 0).map(accounted);
   const release = check.release;
@@ -80,14 +89,28 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
     'uncounted-register-row': uncounted,
     'malformed-release-target': malformed,
     'unmet-release-target': blocking,
+    'malformed-register-line': unformed,
   };
   const passed = ACCOUNT_RULES.every((rule) => legs[rule].length === 0 || input.waived.includes(rule));
-  return { unread, uncounted, malformed, blocking, waived: input.waived, passed };
+  // The form is a leg only where the configuration asks for it, so an
+  // account of a register held to no form says nothing of one.
+  return { unread, uncounted, malformed, blocking, ...(check.strict ? { unformed } : {}), waived: input.waived, passed };
 }
 
 const NONE: ReadonlySet<number> = new Set();
 
 const accounted = (row: DocumentNode): AccountedRow => ({ file: row.at.file, line: row.at.span.start.line, key: row.id });
+
+/** The rows each file holds, by file. */
+function rowsByFile(rows: readonly DocumentNode[]): Map<string, DocumentNode[]> {
+  const byFile = new Map<string, DocumentNode[]>();
+  for (const row of rows) {
+    const held = byFile.get(row.at.file) ?? [];
+    byFile.set(row.at.file, held);
+    held.push(row);
+  }
+  return byFile;
+}
 
 /** The lines each file holds a place on, by file. */
 function linesByFile(places: readonly { readonly file: string; readonly span: { readonly start: { readonly line: number } } }[]): Map<string, Set<number>> {
@@ -250,8 +273,9 @@ function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: 
 export function opensBlock(line: string): boolean {
   let at = 0;
   let indent = 0;
-  while (line[at] === '>' || line[at] === ' ') {
-    indent = line[at] === '>' ? -1 : indent + 1;
+  for (const c of line) {
+    if (c !== '>' && c !== ' ') break;
+    indent = c === '>' ? -1 : indent + 1;
     at += 1;
   }
   const mark = line[at];

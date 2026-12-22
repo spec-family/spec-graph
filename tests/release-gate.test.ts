@@ -24,6 +24,8 @@ const CONFIG: RegistersConfig = {
 };
 const header = ['| Key | Problem | Status |', '| :--- | :--- | :--- |'];
 const register = (...rows: string[]): string => ['# Review', '', ...header, ...rows, ''].join('\n');
+/** The registers each rule's release runs over: only a register held to the strict form has a line outside it. */
+const configOf = (rule: string): RegistersConfig => (rule === 'malformed-register-line' ? { ...CONFIG, form: 'strict' } : CONFIG);
 
 /** For each rule that decides a release, a register whose release 0.6.0 that rule alone fails. */
 const FAILS_ALONE: Readonly<Record<string, string>> = {
@@ -33,6 +35,8 @@ const FAILS_ALONE: Readonly<Record<string, string>> = {
   'malformed-release-target': register('| `refund-limit` | Over. | done (before 0.6) |'),
   // An open row the release waits on.
   'unmet-release-target': register('| `refund-limit` | Over. | decided (before v0.6.0) |'),
+  // A row of a strict register whose key the extractor reads as another, K-2.
+  'malformed-register-line': register('| K2 | Over. | done |'),
 };
 
 describe('the release gate', () => {
@@ -41,8 +45,8 @@ describe('the release gate', () => {
     expect(Object.keys(RELEASE_GATE).sort()).toEqual([...RULE_IDS].sort());
   });
 
-  it('is a table line no counted row explains, a target that does not read, a row the release waits on, and a register left unread', () => {
-    const gate = ['malformed-release-target', 'uncounted-register-row', 'unmet-release-target', 'unread-register'];
+  it('is a table line no counted row explains, a target that does not read, a row the release waits on, a register left unread, and a line of a strict register outside the form', () => {
+    const gate = ['malformed-register-line', 'malformed-release-target', 'uncounted-register-row', 'unmet-release-target', 'unread-register'];
     expect([...RELEASE_RULES].sort()).toEqual(gate);
     expect(RELEASE_SEVERITIES).toEqual(Object.fromEntries(gate.map((rule) => [rule, 'error'])));
     // Each rule in the gate has its release run below: a row's from a
@@ -51,17 +55,18 @@ describe('the release gate', () => {
   });
 
   it('holds each finding that decides a release in a register declared a log, and no other', () => {
-    const release = createRegisterCheck(CONFIG, parseRelease('0.6.0'))!;
-    const plain = createRegisterCheck(CONFIG)!;
     const rules = (text: string, registers: RegisterCheck, isRecord?: (path: string) => boolean): string[] =>
       analyseSources([{ path: 'review.md', text }], { registers, isRecord }).diagnostics.map((d) => d.rule);
     const log = (): boolean => true;
     for (const [rule, review] of Object.entries(FAILS_ALONE)) {
+      const release = createRegisterCheck(configOf(rule), parseRelease('0.6.0'))!;
+      const plain = createRegisterCheck(configOf(rule))!;
       const marked = `<!-- @spec-history -->\n\n${review}`;
       // An ordinary run reads a log as history (ADR-0011), and exempts what
-      // a finding says of its rows. A line no row is on is about no row, and
-      // the release will fail on it: it warns as it does anywhere.
-      const history = rule === 'uncounted-register-row' ? [rule] : [];
+      // a finding says of its rows. A line no row is on, and a line outside
+      // the form, is about no row, and the release will fail on it: it warns
+      // as it does anywhere.
+      const history = rule === 'uncounted-register-row' || rule === 'malformed-register-line' ? [rule] : [];
       expect(rules(review, plain, log), rule).toEqual(history);
       expect(rules(marked, plain), rule).toEqual(history);
       // ... and a release run holds it to the release all the same, as
@@ -70,6 +75,7 @@ describe('the release gate', () => {
       expect(rules(marked, release), rule).toEqual([rule]);
     }
     // A finding that does not decide the release is exempt there as anywhere.
+    const release = createRegisterCheck(CONFIG, parseRelease('0.6.0'))!;
     const pending = register('| `refund-limit` | Over. | pending |');
     expect(rules(pending, release)).toEqual(['unknown-register-status']);
     expect(rules(pending, release, log)).toEqual([]);
@@ -101,6 +107,32 @@ describe('the release gate', () => {
     }
   });
 
+  it('shows the error that fails a release, on a line where a lowered rule speaks too', async () => {
+    const root = `tests/fixtures/.tmp/release-gate-form-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(root, { recursive: true });
+      await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: configOf('malformed-register-line') }));
+      await writeFile(`${root}/review.md`, register('|  | Lost. | open |', '| `b` | Over. | done (before 0.6) |'));
+      const reported = async (...lowered: string[]): Promise<[number, string[]]> => {
+        let out = '';
+        const argv = ['check', '--release', '0.6.0', '--format', 'json', ...lowered.flatMap((rule) => ['--rule', `${rule}=warning`])];
+        const code = await main({ argv, cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
+        return [code, JSON.parse(out).findings.map((d: { rule: string; severity: string; line: number }) => `${d.rule} ${d.severity} ${d.line}`)];
+      };
+      // The register's first line outside the form is line 5, which the
+      // account holds as uncounted too: one defect is one finding.
+      expect(await reported()).toEqual([EXIT_FAILED, ['uncounted-register-row error 5', 'malformed-release-target error 6']]);
+      // The form's leg still fails the run, so its error shows.
+      const both = ['uncounted-register-row', 'malformed-release-target'];
+      expect(await reported(...both)).toEqual([EXIT_FAILED, ['malformed-register-line error 5', 'uncounted-register-row warning 5', 'malformed-release-target warning 6']]);
+      // Lowered with them, it says the line again and no more.
+      expect(await reported(...both, 'malformed-register-line')).toEqual([0, ['uncounted-register-row warning 5', 'malformed-release-target warning 6']]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   for (const rule of Object.keys(FAILS_ALONE)) {
     it(`fails on ${rule} whatever strict, the configuration and a baseline say, and only a --rule for the run lowers it`, async () => {
       const root = `tests/fixtures/.tmp/release-gate-${rule}-${process.pid}`;
@@ -108,7 +140,7 @@ describe('the release gate', () => {
       await rm(root, { recursive: true, force: true });
       try {
         await mkdir(root, { recursive: true });
-        const configure = (extra: object) => writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: CONFIG, ...extra }));
+        const configure = (extra: object) => writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: configOf(rule), ...extra }));
         await writeFile(`${root}/review.md`, review);
         const reported = async (...argv: string[]): Promise<[number, string[]]> => {
           let out = '';
@@ -127,7 +159,7 @@ describe('the release gate', () => {
         // A baseline that records the finding does not hold it, and the entry
         // is spent all the same: --ratchet calls nothing stale.
         await configure({});
-        const check = createRegisterCheck(CONFIG, parseRelease('0.6.0'))!;
+        const check = createRegisterCheck(configOf(rule), parseRelease('0.6.0'))!;
         const { graph, diagnostics } = analyseSources([{ path: 'review.md', text: review }], { registers: check });
         expect(diagnostics.map((d) => d.rule)).toEqual([rule]);
         await writeFile(`${root}/debt.json`, formatBaseline(graph, diagnostics));

@@ -636,7 +636,7 @@ function analyseExtracted(extracted: readonly ExtractedDocument[], options: Anal
     unread: options.unreadRegisters ?? [],
     waived: options.waived ?? [],
   });
-  const diagnostics = runRules(graph, corpus, { ...options, pathExists, unreadRegisters: account.unread, uncountedRows: account.uncounted });
+  const diagnostics = runRules(graph, corpus, { ...options, pathExists, unreadRegisters: account.unread, uncountedRows: account.uncounted, unformedLines: account.unformed });
   return { graph, corpus, diagnostics, account };
 }
 

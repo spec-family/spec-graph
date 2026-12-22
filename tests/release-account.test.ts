@@ -536,7 +536,7 @@ describe('the verdict', () => {
       waived: ['uncounted-register-row', 'unmet-release-target', 'malformed-release-target'],
       passed: true,
     });
-    expect(ACCOUNT_RULES).toEqual(['unread-register', 'uncounted-register-row', 'malformed-release-target', 'unmet-release-target']);
+    expect(ACCOUNT_RULES).toEqual(['unread-register', 'uncounted-register-row', 'malformed-release-target', 'unmet-release-target', 'malformed-register-line']);
   });
 
   it('holds an untargeted row the next major reaches, with no target', () => {
@@ -715,15 +715,17 @@ describe('a release run, end to end', () => {
   it('fails a release whatever the configuration, a baseline and a log do to its findings, until a --rule typed for it waives each leg', async () => {
     const review = register('| TBD | Lost. | open (before v0.6.0) |', '| `a` | Over. | open (before v0.6.0) |', '| `b` | Over. | done (before 0.6) |');
     const lowered = Object.fromEntries(['duplicate-key', ...ACCOUNT_RULES].map((rule) => [rule, 'off']));
+    // Held to the strict form, so that its fifth leg holds a line too: row b's target.
+    const held = { ...CONFIG, files: ['review.md', 'missing.md'], form: 'strict' };
     await inRepository(
       'everything',
       {
-        '.spec-graph.json': configured({ historyPatterns: ['review.md'], severities: lowered, registers: { ...CONFIG, files: ['review.md', 'missing.md'] } }),
+        '.spec-graph.json': configured({ historyPatterns: ['review.md'], severities: lowered, registers: held }),
         'review.md': review,
       },
       async (run, json, root) => {
         expect((await run('check', '--record-baseline', 'debt.json')).code).toBe(EXIT_OK);
-        await writeFile(`${root}/.spec-graph.json`, configured({ strict: true, historyPatterns: ['review.md'], severities: lowered, registers: { ...CONFIG, files: ['review.md', 'missing.md'] } }));
+        await writeFile(`${root}/.spec-graph.json`, configured({ strict: true, historyPatterns: ['review.md'], severities: lowered, registers: held }));
         const gate = ['check', '--release', '0.6.0', '--baseline', 'debt.json'];
         const [code, report] = await json(...gate);
         expect(code).toBe(EXIT_FAILED);
@@ -822,9 +824,29 @@ describe('a release run, end to end', () => {
       await writeFile(`${root}/.spec-graph.json`, configured({ registers: { ...CONFIG, files: ['review.md', 'one.md', 'two.md'] } }));
       await writeFile(`${root}/review.md`, register('| TBD | Lost. | open |', '| - | Lost. | open |', '| `a` | Over. | open (before v0.6.0) |', '| `b` | Over. | open (before v0.5.0) |', '| `c` | Over. | done (before 0.6) |', '| `d` | Over. | done (before 0.5) |'));
       expect((await run('check', '--release', '0.6.0')).out).toContain('release 0.6.0: 2 registers unread, 2 rows uncounted, 2 targets malformed, 2 open rows reach it\n');
+      // A register held to the strict form and outside it is counted by register.
+      await writeFile(`${root}/.spec-graph.json`, configured({ registers: { ...CONFIG, files: ['review.md', 'one.md'], form: 'strict' } }));
+      await writeFile(`${root}/review.md`, register('| K2 | Over. | done |'));
+      expect((await run('check', '--release', '0.6.0')).out).toContain('release 0.6.0: 1 register unread, every row counted, 1 register outside the form, no open row reaches it\n');
+      await writeFile(`${root}/one.md`, register('| K3 | Over. | done |'));
+      expect((await run('check', '--release', '0.6.0')).out).toContain('release 0.6.0: every register read, every row counted, 2 registers outside the form, no open row reaches it\n');
       await writeFile(`${root}/.spec-graph.json`, configured({}));
       await writeFile(`${root}/review.md`, CLOSED);
       expect((await run('check', '--release', '0.6.0')).out).toContain('release 0.6.0: every register read, every row counted, no open row reaches it\n');
     });
+  });
+});
+
+describe('a register held to the strict form', () => {
+  it('fails a release on a status cell GitHub ends at a pipe in a code span, which the extractor reads whole', () => {
+    // GitHub ends the cell at the pipe inside the code span, and the row has
+    // a cell more than its header; the extractor reads the status whole. The
+    // default form counts the row with a status no reader of the page sees
+    // (ADR-0036).
+    const text = register('| `a` | Over. | done `a|b` |');
+    const registers = createRegisterCheck({ ...CONFIG, form: 'strict' }, parseRelease('0.6.0'))!;
+    const account = analyseSources([{ path: 'review.md', text }], { registers }).account!;
+    expect([account.passed, account.unformed]).toEqual([false, [{ file: 'review.md', line: 5, reason: 'row', detail: '' }]]);
+    expect(accountOf([{ path: 'review.md', text }]).passed).toBe(true);
   });
 });

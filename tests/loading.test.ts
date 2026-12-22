@@ -35,6 +35,7 @@ const LOADERS: Readonly<Record<string, () => Promise<unknown>>> = {
   markdown: () => import('../src/markdown.js'),
   paths: () => import('../src/paths.js'),
   'project-rules': () => import('../src/project-rules.js'),
+  'register-form': () => import('../src/register-form.js'),
   registers: () => import('../src/registers.js'),
   'release-account': () => import('../src/release-account.js'),
   report: () => import('../src/report.js'),

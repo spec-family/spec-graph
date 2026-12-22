@@ -109,7 +109,6 @@ const MARKERS: Readonly<Record<Disposition, readonly string[]>> = {
     'handed to',
     'deferred to',
     'follow up in',
-    'follow-up in',
     'followup in',
     'continued in',
     'owned by',

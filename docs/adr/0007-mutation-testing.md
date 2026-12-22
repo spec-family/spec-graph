@@ -739,6 +739,12 @@ clock the tests read held at 0 and a limit of 120 seconds.
   loses no phrase: the two respell to one alternative and fold to one key.
   What the empty entry adds is a marker read from punctuation alone, and a
   test now holds that `: see #412.` under an item is no marker.
+  *Amended 2026-12-23:* `follow-up in` is gone from the table, since
+  `follow up in` reads it with any separator. The walk that reads markers now
+  ([ADR-0017](0017-a-predicate-must-finish.md)) takes an empty phrase for no
+  phrase, so that test passed with either entry emptied, and the full run of
+  00b98f3 (run 51143255079) found both undetected. One entry is left, and
+  emptying it fails the test that reads each marker of the reference.
 - **Still never end, 5**: the query parser's loops in `select.ts`, which
   `rules.ts` runs at import and which the change does not touch.
 

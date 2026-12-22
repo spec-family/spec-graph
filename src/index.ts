@@ -213,6 +213,7 @@ export type {
   EdgeKind,
   EdgeOrigin,
   EdgeTraits,
+  FormReason,
   ItemNode,
   MisreadKey,
   NodeKind,
@@ -233,5 +234,6 @@ export type {
   SuppressedRef,
   UncountedCause,
   UncountedLine,
+  UnformedLine,
   UnreadRegister,
 } from './types.js';

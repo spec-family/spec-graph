@@ -34,6 +34,10 @@ export interface RegisterCheck {
   readonly untargeted: boolean;
   /** The release a `check --release` run gates, or `null` on an ordinary run. */
   readonly release: Version | null;
+  /** Whether each register is held to the form GitHub renders as it is read (ADR-0036). */
+  readonly strict: boolean;
+  /** Each status word as the configuration writes it, which is how a strict register must write it. */
+  readonly words: readonly string[];
 }
 
 /** Builds the check from the configuration, or nothing where no register is configured. */
@@ -49,6 +53,8 @@ export function createRegisterCheck(config: RegistersConfig | undefined, release
     statuses,
     untargeted: config.untargeted === 'major',
     release,
+    strict: config.form === 'strict',
+    words: Object.keys(config.statuses),
   };
 }
 
@@ -81,7 +87,7 @@ const TARGET = new RegExp(`^[ \\t]*before[ \\t]+v${NUMBER}[.]${NUMBER}[.]${NUMBE
  * is the trigger, so everything written after it is a target or a finding,
  * and no spelling of one reads as no target at all.
  */
-const TARGET_OPENS = /[(][ \t]*before(?!\p{L})/giu;
+export const TARGET_OPENS = /[(][ \t]*before(?!\p{L})/giu;
 
 const versionOf = (found: RegExpExecArray): Version => ({ major: Number(found[1]), minor: Number(found[2]), patch: Number(found[3]) });
 
@@ -101,9 +107,10 @@ export function compareVersions(a: Version, b: Version): number {
 
 /**
  * Whether each rule names a leg of a release's account (ADR-0035): `true`
- * for the four rules whose findings are what the account holds - a register
+ * for the five rules whose findings are what the account holds - a register
  * not read, a table line no counted row explains, a target that does not
- * read, an open row the release reaches. The account decides the exit
+ * read, an open row the release reaches, and a line of a strict register
+ * outside its form (ADR-0036). The account decides the exit
  * whatever is reported, and these findings say why, so the configuration
  * cannot lower one there, no baseline holds it and no log is exempt from it.
  * Every rule is named, so a new one cannot be added without saying which it
@@ -151,6 +158,9 @@ export const RELEASE_GATE: Readonly<Record<RuleId, boolean>> = Object.freeze({
   // A table line of a read register that no counted row explains: a row the
   // release would pass without reading.
   'uncounted-register-row': true,
+  // A line of a strict register GitHub may render otherwise than the release
+  // reads it: the release cannot vouch for what it read there.
+  'malformed-register-line': true,
   'incomplete-protocol': false,
   'undated-result': false,
   'target-without-protocol': false,
@@ -243,6 +253,8 @@ export interface RegisterSummary {
   readonly targets: readonly { readonly version: string; readonly open: readonly string[] }[];
   /** The keys of the open rows with no target, where an untargeted row blocks the next major. */
   readonly untargeted?: readonly string[] | undefined;
+  /** `"strict"` where the register is held to the form GitHub renders as it is read (ADR-0036); absent otherwise. */
+  readonly form?: 'strict' | undefined;
 }
 
 export interface OpenRow {
@@ -293,9 +305,12 @@ export function summariseRegisters(corpus: ResolvedCorpus, check: RegisterCheck)
         .sort((a, b) => compareVersions(a.version, b.version))
         .map((listed) => ({ version: formatVersion(listed.version), open: listed.open })),
       ...(check.untargeted ? { untargeted: entry.open.filter(({ target }) => target === null).map(({ row }) => row.key) } : {}),
+      ...(check.strict ? STRICT : {}),
     };
   });
 }
+
+const STRICT: { readonly form: 'strict' } = { form: 'strict' };
 
 /** What a row is missing of what its status asks for, in the order the needs are listed. */
 export function missingOf(row: DocumentNode, corpus: ResolvedCorpus, check: RegisterCheck, status: RegisterStatus): RegisterNeed[] {

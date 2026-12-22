@@ -549,8 +549,14 @@ function readRegisters(value: unknown, source: string, problems: string[]): Regi
   if (untargeted !== undefined && untargeted !== 'major') {
     problems.push(`${source}: "registers.untargeted" must be "major", for an open row with no release target to block the next major release`);
   }
+  const form = value['form'];
+  // Two values, so that a register is held to the form only where the
+  // configuration says it is (ADR-0036).
+  if (form !== undefined && form !== 'any' && form !== 'strict') {
+    problems.push(`${source}: "registers.form" must be "any" or "strict", for each register to be held to a form GitHub renders as it is read`);
+  }
   for (const key of Object.keys(value)) {
-    if (key !== 'files' && key !== 'resolution' && key !== 'statuses' && key !== 'untargeted') problems.push(`${source}: unknown key "registers.${key}"`);
+    if (key !== 'files' && key !== 'resolution' && key !== 'statuses' && key !== 'untargeted' && key !== 'form') problems.push(`${source}: unknown key "registers.${key}"`);
   }
   if (problems.length !== before) return null;
   return {
@@ -560,6 +566,7 @@ function readRegisters(value: unknown, source: string, problems: string[]): Regi
     // `needs` some of the three.
     statuses: statuses as RegistersConfig['statuses'],
     ...(untargeted === 'major' ? { untargeted } : {}),
+    ...(form === 'any' || form === 'strict' ? { form } : {}),
   };
 }
 

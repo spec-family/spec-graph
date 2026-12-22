@@ -393,10 +393,8 @@ function keyOf(cell: string, n: number): string {
 function statusOf(cell: string, n: number, check: RegisterCheck): string {
   const word = cell.split(WORD_END)[0]!;
   if (!check.words.includes(word)) refuse(n, 'unknown-status', word);
-  // Two targets are never in the one form, so only a cell that opens one is
-  // read for it: each that nothing closes is read to the end of the cell.
   const count = triggers(cell);
-  const canonical = count === 1 ? canonicalTarget(cell) : '';
+  const canonical = canonicalTarget(cell, count);
   if (!check.statuses.get(word.toLowerCase())!.closes) {
     if (cell !== `${word}${canonical}`) refuse(n, 'open-status', cell);
     return word;
@@ -410,9 +408,14 @@ function statusOf(cell: string, n: number, check: RegisterCheck): string {
   return word;
 }
 
-/** ` (before v1.2.0)`, the one way a strict register writes the target a status opens, or empty where it opens none. */
-function canonicalTarget(status: string): string {
-  const { target } = releaseTargetOf(status);
+/**
+ * ` (before v1.2.0)`, the one way a strict register writes the target a
+ * status opens, or empty where it opens none that reads as one. Several are
+ * never in the form and are not read for one: each that nothing closes would
+ * be read to the end of the cell.
+ */
+function canonicalTarget(status: string, count: number): string {
+  const target = count === 1 ? releaseTargetOf(status).target : null;
   return target === null ? '' : ` (before v${formatVersion(target)})`;
 }
 

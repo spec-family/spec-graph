@@ -35,10 +35,10 @@ below that can is listed under Changed, with what to do.
   directory skipped by default, over the size a file is read up to, a read
   or a directory listing that failed, `@spec-ignore`, or no table under a
   register's header - and each pattern that matches no register, at the
-  configuration file. Where a directory skipped by default is what leaves
+  configuration file. Where directories skipped by default are what leave
   a register out, and only there, the hint names `!**/<directory>/**` for
-  `registers.files`, which keeps it out, and `--ignore "!<directory>"`,
-  which gives the directory back.
+  `registers.files`, which keeps it out, and `--ignore "!<directory>"`
+  for each of them, which gives the directory back.
   A link is not followed, so a register reached only through one is not
   there: a pattern that names it alone matches no register, and a glob
   that matches another register as well, such as `docs/**/review.md`,
@@ -57,7 +57,9 @@ below that can is listed under Changed, with what to do.
   in a fence or a comment in a register is counted as such lines: move it
   out of the register. A heading or a fence opener right under a table,
   which GitHub ends the table at, is such a line too, and its hint asks for
-  a blank line above it.
+  a blank line above it. So is a line that looks blank and holds a
+  character that shows as nothing, such as a no-break space, and its
+  finding names the character.
 - **The exit of a release run reads the account.** It is 1 where an error
   finding remains, as before, and also where a register is unread, a line
   uncounted, a target malformed or an open row reached, whatever the
@@ -125,6 +127,25 @@ below that can is listed under Changed, with what to do.
   account's fifth list. The JSON names both: `account.unformed` holds the
   line, and each entry of `registers` carries `"form": "strict"`. Under
   `"any"`, the default, nothing changes, the JSON included.
+
+### Fixed
+
+- **A register row that opens thousands of release targets no longer ends
+  the run in a crash.** One row of 100 KB that wrote `(before ` over and over
+  without closing it ended `check` with exit 2, `RangeError: Invalid string
+  length` and no report, with `--release` or without, since 0.27.0, which
+  brought `malformed-release-target`. Each such target was a finding that
+  repeats the row's key and quotes the cell to its end. A row now gives
+  eight at the most, and a ninth that counts the rest,
+  `"K-1" opens more release targets that are malformed, 12492 past the 8
+  listed` (ADR-0032, amended 2026-12-22). A row with up to eight reads as it
+  did, and a target that reads is found wherever it stands in the cell.
+  Upgrading: such a row counts nine toward `--max-warnings`, however many
+  it holds, so a run that failed on that count can pass. A `--baseline`
+  that accepted a row with ten or more holds a larger count than the run
+  finds, so `--ratchet` asks for it to be recorded again. One recorded
+  with nine forgives any later growth of that row, though not in a
+  `--release` run, where no baseline holds a malformed target.
 
 ## 0.31.0
 

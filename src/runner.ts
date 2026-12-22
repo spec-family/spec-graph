@@ -251,10 +251,10 @@ export async function analyse(options: AnalyseOptions): Promise<AnalysisResult> 
             isRegister: checks.registers!.isRegister,
             config: options.configFile ?? CONFIG_FILES[0]!,
             limit: maxFileSize,
-            // A directory the walk skips by default is named where giving it
-            // back has the run read the file: not where the run's patterns miss
-            // the file, or an ignore of the run's own takes it out (ADR-0035).
-            givesBack: (path, directory) => reach.some((list) => createWalkMatcher(list, [...ignore, `!${directory}`])(path)),
+            readsWith: (path, directories) => {
+              const given = [...ignore, ...directories.map((name) => `!${name}`)];
+              return reach.some((list) => createWalkMatcher(list, given)(path));
+            },
           },
         )
           .concat(unlistedRegisters(registers.files, unlisted))
@@ -331,7 +331,8 @@ function findUnreadRegisters(
     isRegister: (path: string) => boolean;
     config: string;
     limit: number;
-    givesBack: (path: string, directory: string) => boolean;
+    /** Whether the walk reads a file once these directories are given back to it. */
+    readsWith: (path: string, directories: readonly string[]) => boolean;
   },
 ): UnreadRegister[] {
   const there = new Set([...onDisk.map((file) => file.path), ...[...run.read].filter(run.isRegister)]);
@@ -346,11 +347,7 @@ function findUnreadRegisters(
     .filter((path) => !run.extracted.has(path))
     .map((path): UnreadRegister => {
       if (run.oversized.has(path)) return { reason: 'size', path, limit: run.limit };
-      if (!run.walked.has(path)) {
-        const directory = skippedDirectory(path);
-        // mutation-equivalent next-line ConditionalExpression `directory !== null` -> `true`: where it is null, either answer of givesBack gives null.
-        return { reason: 'left-out', path, directory: directory !== null && run.givesBack(path, directory) ? directory : null };
-      }
+      if (!run.walked.has(path)) return { reason: 'left-out', path, directories: skippedDirectories(path, run.readsWith) };
       if (!run.read.has(path)) return { reason: 'unreadable', path };
       return { reason: 'no-document', path };
     });
@@ -366,9 +363,18 @@ export function unlistedRegisters(files: readonly string[], unlisted: readonly s
   return unlisted.filter((directory) => mayHoldBeneath(files, directory)).map((path) => ({ reason: 'unreadable', path: path.length === 0 ? '.' : path, listing: true }));
 }
 
-/** The first directory on a path that the walk skips by default, or `null`. */
-function skippedDirectory(path: string): string | null {
-  return path.split('/').slice(0, -1).find((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name)) ?? null;
+/**
+ * The directories to give back to the walk so that it reads a file,
+ * outermost first, each name once: every one on its path that the walk skips
+ * by default and the run has not given back already. None where giving them
+ * all back is not enough: the run's patterns miss the file, or an ignore of
+ * the run's own takes it out (ADR-0035). A file called `target` goes with
+ * the names given back already: the walk reads it with that name or without.
+ */
+function skippedDirectories(path: string, readsWith: (path: string, directories: readonly string[]) => boolean): string[] {
+  const skipped = [...new Set(path.split('/'))].filter((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name));
+  if (!readsWith(path, skipped)) return [];
+  return skipped.filter((name) => !readsWith(path, skipped.filter((other) => other !== name)));
 }
 
 /**

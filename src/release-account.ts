@@ -14,7 +14,7 @@
  */
 
 import type { ScannedDocument } from './markdown.js';
-import { firstUnformed } from './register-form.js';
+import { codePoint, firstUnformed } from './register-form.js';
 import { blocksRelease, formatVersion, registerRows, releaseTargetOf, statusWord, type RegisterCheck } from './registers.js';
 import type { ResolvedCorpus } from './resolve.js';
 import { findSkippedRows, isRegisterTable } from './sections.js';
@@ -142,7 +142,7 @@ function uncountedLines(path: string, scanned: ScannedDocument, counted: Readonl
   const out: UncountedLine[] = [];
   for (const [line, role] of tableLinesOf(scanned)) {
     const explained = role === 'header' ? heads.has(line) : role === 'delimiter' ? heads.has(line - 1) : counted.has(line);
-    if (!explained) out.push({ file: path, line, role, cause: cause(line) });
+    if (!explained) out.push({ file: path, line, role, ...cause(line) });
   }
   return out;
 }
@@ -233,14 +233,15 @@ function isDelimiterRow(line: string): boolean {
  * a heading or a fence right under a table the extractor read, which ends
  * the table on GitHub while the naive reader reads on to a blank line; a
  * line from a comment that never closes on, which the extractor read as
- * running to the end; and otherwise nothing read it as a row.
+ * running to the end; a line that shows nothing and is not blank; and
+ * otherwise nothing read it as a row.
  *
  * The heading or fence must be right under a table the extractor ended on
  * the line above, so the hint's blank line is the one edit that ends it on
  * both. The closing fence of a pipe table in a fence, or a `#` line in that
  * fence, is under no table on GitHub, and its remedy is to move the fence out.
  */
-function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: number) => UncountedCause {
+function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: number) => Because {
   const skipped = new Map(findSkippedRows(scanned).map((row): [number, UncountedCause] => [row.line, row.reason]));
   const other = new Set<number>();
   for (const table of scanned.tables) {
@@ -253,12 +254,39 @@ function causes(scanned: ScannedDocument, leftOut: ReadonlySet<number>): (line: 
   const text = splitLines(scanned.text);
   return (line) => {
     const reason = skipped.get(line);
-    if (reason !== undefined) return reason;
-    if (leftOut.has(line)) return 'left-out';
-    if (other.has(line)) return 'not-a-register-table';
-    if (ends.has(line) && opensBlock(text[line - 1]!)) return 'heading-or-fence';
-    return line >= unclosed ? 'after-unclosed-comment' : 'not-counted';
+    if (reason !== undefined) return { cause: reason };
+    if (leftOut.has(line)) return { cause: 'left-out' };
+    if (other.has(line)) return { cause: 'not-a-register-table' };
+    if (ends.has(line) && opensBlock(text[line - 1]!)) return { cause: 'heading-or-fence' };
+    if (line >= unclosed) return { cause: 'after-unclosed-comment' };
+    return looksBlank(text[line - 1]!) ?? { cause: 'not-counted' };
   };
+}
+
+/** Why a line is uncounted, as its entry holds it. */
+type Because = Pick<UncountedLine, 'cause' | 'character'>;
+
+/**
+ * A character that shows as nothing: white space, one a renderer leaves out
+ * where it has no use for it, as the zero-width space and the soft hyphen
+ * are, and the Braille pattern with no dots.
+ */
+const UNSEEN = /[\p{White_Space}\p{Default_Ignorable_Code_Point}\u{2800}]/u;
+
+/**
+ * The cause of a line that shows nothing, or none for one that shows
+ * something. A line of spaces and tabs is blank and is never asked about:
+ * what keeps this one from it is a character that shows as nothing, or the
+ * markers of a block quote, which are markers only before any other text.
+ */
+function looksBlank(line: string): Because | undefined {
+  let character: string | undefined;
+  for (const c of line) {
+    if (c === ' ' || c === '\t' || (c === '>' && character === undefined)) continue;
+    if (!UNSEEN.test(c)) return undefined;
+    character ??= codePoint(c);
+  }
+  return character === undefined ? { cause: 'looks-blank' } : { cause: 'looks-blank', character };
 }
 
 /**

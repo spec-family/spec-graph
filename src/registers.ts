@@ -11,7 +11,7 @@
 import { createGlobMatcher } from './glob.js';
 import type { ResolvedCorpus } from './resolve.js';
 import { isEmptyCell } from './sections.js';
-import type { AnyRuleId, DocumentNode, RegisterNeed, RegistersConfig, RuleId, Severity } from './types.js';
+import { LISTED_AT_MOST, type AnyRuleId, type DocumentNode, type RegisterNeed, type RegistersConfig, type RuleId, type Severity } from './types.js';
 
 export type { RegisterNeed } from './types.js';
 
@@ -88,6 +88,9 @@ const TARGET = new RegExp(`^[ \\t]*before[ \\t]+v${NUMBER}[.]${NUMBER}[.]${NUMBE
  * and no spelling of one reads as no target at all.
  */
 export const TARGET_OPENS = /[(][ \t]*before(?!\p{L})/giu;
+
+/** Each place a target opens and each closing parenthesis, in the order they stand. */
+const TARGET_BOUNDS = new RegExp(`${TARGET_OPENS.source}|[)]`, TARGET_OPENS.flags);
 
 const versionOf = (found: RegExpExecArray): Version => ({ major: Number(found[1]), minor: Number(found[2]), patch: Number(found[3]) });
 
@@ -193,16 +196,41 @@ export const RELEASE_SEVERITIES: Readonly<Partial<Record<RuleId, Severity>>> = O
 /** A release that is a major one: `X.0.0` with `X` at least 1. A 0.x release never is. */
 export const isMajor = (version: Version): boolean => version.major >= 1 && version.minor === 0 && version.patch === 0;
 
-/** What a status cell says of a row's release: its target, and each parenthesis that opens as one and is not. */
+/** What a status cell says of a row's release: its target, and the parentheses that open as one and are not. */
 export interface ReleaseTarget {
   readonly target: Version | null;
+  /** The first of them, `LISTED_AT_MOST` at the most, each as it is written. */
   readonly malformed: readonly { readonly text: string; readonly second: boolean }[];
+  /** How many more there are. */
+  readonly more: number;
+}
+
+/**
+ * Where each target of a status opens, and the parenthesis that closes it,
+ * the first one after it, or -1 where none does. One pass settles each
+ * opening by the first `)` it meets: a search from each opening read a cell
+ * whose openings nothing closes to its end once for every one of them.
+ */
+function targetSpans(text: string): { readonly open: number; close: number }[] {
+  const spans: { readonly open: number; close: number }[] = [];
+  let settled = 0;
+  for (const token of text.matchAll(TARGET_BOUNDS)) {
+    if (token[0] !== ')') spans.push({ open: token.index, close: -1 });
+    else for (; settled < spans.length; settled += 1) spans[settled]!.close = token.index;
+  }
+  return spans;
 }
 
 /**
  * The release a row's status cell says it must be closed before:
  * `decided (before v0.6.0)`. A parenthesis that opens with `before` and does
  * not read as one, or a second target, is malformed.
+ *
+ * The malformed ones past `LISTED_AT_MOST` are counted and not kept. Each is
+ * a finding that repeats the row's key, and one that nothing closes runs to
+ * the end of the cell, so a finding for every one said more than a string can
+ * hold about a row of 100 KB (ADR-0032, amended 2026-12-22). The target is
+ * looked for to the end of the cell all the same: a release waits on it.
  */
 export function releaseTargetOf(rawStatus: string | null): ReleaseTarget {
   // A row with no status opens no target, and so does any text without a
@@ -210,16 +238,14 @@ export function releaseTargetOf(rawStatus: string | null): ReleaseTarget {
   const text = rawStatus ?? '';
   let target: Version | null = null;
   const malformed: { text: string; second: boolean }[] = [];
-  for (const opened of text.matchAll(TARGET_OPENS)) {
-    const close = text.indexOf(')', opened.index);
-    const found = close === -1 ? null : TARGET.exec(text.slice(opened.index + 1, close));
-    if (found !== null && target === null) {
-      target = versionOf(found);
-      continue;
-    }
-    malformed.push({ text: (close === -1 ? text.slice(opened.index) : text.slice(opened.index, close + 1)).trimEnd(), second: found !== null });
+  let more = 0;
+  for (const { open, close } of targetSpans(text)) {
+    const found = close === -1 ? null : TARGET.exec(text.slice(open + 1, close));
+    if (found !== null && target === null) target = versionOf(found);
+    else if (malformed.length === LISTED_AT_MOST) more += 1;
+    else malformed.push({ text: (close === -1 ? text.slice(open) : text.slice(open, close + 1)).trimEnd(), second: found !== null });
   }
-  return { target, malformed };
+  return { target, malformed, more };
 }
 
 /**

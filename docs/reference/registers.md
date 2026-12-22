@@ -124,6 +124,7 @@ A row can name the release it must be closed before, in its status cell:
 - A parenthesis that opens with `before` and is not one, `(before 0.7)`,
   `(before v1.0.0-rc.1)`, or a second target in one cell, is
   `malformed-release-target`, a warning. A malformed target is no target.
+  A row lists eight of them, and one more finding counts the rest.
   The syntax is fixed; no configuration changes it. Under `--release` it is
   an error whatever `strict` and `severities` say, on any row, open or
   closed: the release it names cannot be read.
@@ -158,7 +159,10 @@ A row can name the release it must be closed before, in its status cell:
     already holds, a table after a `<!--` that never closes, a table under
     a header that is not a register's, a pipe table in a fence, or a
     heading or a fence opener right under a table, which GitHub ends the
-    table at: its hint asks for a blank line above it;
+    table at: its hint asks for a blank line above it. A line that looks
+    blank and holds a character that shows as nothing is one too, and the
+    finding names the character, such as `U+00A0`. So is a line that holds
+    nothing but `>`, the empty line of a block quote;
   - **malformed**, `malformed-release-target`, and **blocking**,
     `unmet-release-target`, as above;
   - **unformed**, `malformed-register-line`, only where `"form": "strict"`
@@ -174,6 +178,9 @@ A row can name the release it must be closed before, in its status cell:
   the walk skips by default: keep a dependency's files or a built copy out
   with `!**/<directory>/**` in `registers.files`, such as
   `!**/node_modules/**` or `!**/dist/**`, which the finding's hint names.
+  To have the run read such a register, give back every directory on its
+  path that the walk skips, as the hint does:
+  `--ignore "!build" --ignore "!dist"` for `build/dist/review.md`.
 - A table line is read as a plain reader reads one, knowing nothing of
   comments or fences: a row of `|`, `-`, `:` and spaces under a line that
   is not blank opens a table, and every line after it to a blank line is a
@@ -204,7 +211,7 @@ A row can name the release it must be closed before, in its status cell:
 
   ```json
   "account": {
-    "unread": [{ "reason": "left-out", "path": "docs/build/review.md", "directory": "build" }],
+    "unread": [{ "reason": "left-out", "path": "docs/build/review.md", "directories": ["build"] }],
     "uncounted": [{ "file": "docs/review.md", "line": 14, "role": "body", "cause": "placeholder" }],
     "malformed": [{ "file": "docs/review.md", "line": 9, "key": "R-3" }],
     "blocking": [{ "file": "docs/review.md", "line": 7, "key": "R-1", "target": "0.6.0" }],
@@ -212,6 +219,11 @@ A row can name the release it must be closed before, in its status cell:
     "passed": false
   }
   ```
+
+  An `uncounted` line's `cause` words its finding. Where it is
+  `looks-blank`, a `character` such as `"U+00A0"` names the first
+  character on the line that shows as nothing; a line that holds nothing
+  but `>` has the cause and no `character`.
 
   `waived` lists each rule a typed `--rule` waived, whether or not its
   list held anything, and `passed` is true where every list is empty or

@@ -339,6 +339,7 @@ describe('a file the configuration leaves out of the sweep', () => {
       'severityNamed',
       'isProjectRule',
       'PROJECT_RULE_PREFIX',
+      'LISTED_AT_MOST',
     ]);
     expect((await (await instrumenter())(source)).length).toBeGreaterThan(0);
     expect(Object.keys(treeSources(await configured(), ROOT))).toContain('src/types.ts');

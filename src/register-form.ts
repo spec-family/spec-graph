@@ -119,7 +119,7 @@ function refuse(line: number, reason: FormReason, detail = ''): never {
 }
 
 /** `U+00A0`: a character as a finding names it, since many of them show as nothing. */
-const codePoint = (c: string): string => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
+export const codePoint = (c: string): string => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
  * A character the file rules refuse anywhere, fences included: a control

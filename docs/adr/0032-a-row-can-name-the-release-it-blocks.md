@@ -187,6 +187,32 @@ that the configuration could keep a register from being read at all.
   than from which rules fired, and such a row is a table line counted as
   none, `uncounted-register-row`.
 
+*Amended 2026-12-22.* **A row lists eight malformed targets, and one more
+finding counts the rest.** Every malformed target was a finding of its own.
+Each repeats the row's key, and quotes its target, which runs to the end of
+the cell where nothing closes it, so what the findings said grew with the
+square of the row. One row of 100 KB that opened 12,500 targets it never
+closed ended every `check` of it with exit 2, `RangeError: Invalid string
+length` and no report, on a plain run as on a release run, and one with a
+key of 50,000 characters printed 228 MB.
+
+- **The bound is on the findings and not on the quote.** A quote cut short
+  leaves the key, which has no length of its own either: the second row
+  above has targets of ten characters. Nine findings of a row bound both,
+  and a row with up to eight malformed targets reads as it did.
+- **The finding that counts the rest is one of them**: the same rule,
+  severity, file and line, so whatever sets, lowers or forgives one does
+  the same to it. Eight is what a finding's related places stop at too.
+- **What counts findings counts nine of such a row**, however many
+  malformed targets it holds. A run that failed on `--max-warnings` for
+  that count can pass. A baseline recorded with nine forgives any later
+  growth of the row, under `--ratchet` too, though not in a release run,
+  where no baseline holds a malformed target.
+- **The bound hides no release.** The target is the first one that reads,
+  looked for to the end of the cell, and a row whose target stands after
+  its eighth malformed one still blocks the release, with
+  `malformed-release-target` turned off for the run as well.
+
 ### Rejected
 
 - **A pattern in the configuration**, so that each project writes its own

@@ -46,7 +46,7 @@ import type {
   UnformedLine,
   UnreadRegister,
 } from './types.js';
-import { EDGE_TRAITS } from './types.js';
+import { EDGE_TRAITS, LISTED_AT_MOST } from './types.js';
 import { formatRef } from './source.js';
 import { holdsCommit, type CommitHistory } from './history.js';
 import {
@@ -290,8 +290,6 @@ export interface RuleOptions {
   readonly projectRules?: readonly ProjectRule[] | undefined;
 }
 
-const DEFAULT_MAX_RELATED = 8;
-
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
 /* -------------------------------------------------------------------------- */
@@ -305,7 +303,7 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   // by exactly the machinery they already had.
   for (const rule of projectRules) severities[rule.id] = rule.severity;
   Object.assign(severities, options.severities ?? {});
-  const maxRelated = options.maxRelated ?? DEFAULT_MAX_RELATED;
+  const maxRelated = options.maxRelated ?? LISTED_AT_MOST;
   const out: Diagnostic[] = [];
   // A log is declared by `historyPatterns` or `@spec-history`, which is
   // configuration, and in a release run the configuration cannot loosen the
@@ -1198,7 +1196,7 @@ function releaseFindings(row: DocumentNode, word: string, closes: boolean, check
   // A row with no status has no cell to point at and no target, and is held
   // only as an untargeted row, at the row.
   const at = row.statusAt ?? row.at;
-  const { target, malformed } = releaseTargetOf(row.rawStatus);
+  const { target, malformed, more } = releaseTargetOf(row.rawStatus);
   for (const entry of malformed) {
     emit('malformed-release-target', () => ({
       message: entry.second
@@ -1210,6 +1208,17 @@ function releaseFindings(row: DocumentNode, word: string, closes: boolean, check
       hint: entry.second
         ? 'a row is closed before one release: keep the earliest target and remove the other'
         : 'write it as (before vX.Y.Z), a v and three numbers, such as (before v1.2.0)',
+    }));
+  }
+  if (more > 0) {
+    emit('malformed-release-target', () => ({
+      // "opens more" sorts after what the findings above say, so a report
+      // counts the rest under the ones it lists.
+      message: `"${row.id}" opens more release targets that are malformed, ${more} past the ${malformed.length} listed`,
+      at,
+      nodes: [row.id],
+      related: [],
+      hint: 'a row is closed before one release: keep one target, written as (before vX.Y.Z), and remove the others',
     }));
   }
   const release = check.release;
@@ -1271,15 +1280,19 @@ function unreadRegisters(options: RuleOptions, emit: Emit): void {
 function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): readonly [string, string] {
   switch (entry.reason) {
     case 'left-out': {
-      if (entry.directory === null) return ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it'];
+      const [outermost] = entry.directories;
+      if (outermost === undefined) return ["the run's patterns or an ignore leave it out", 'give the run a pattern that reaches it and no ignore over it'];
       // A register under a directory the walk skips is most often a
       // dependency's or a built copy of one of the project's own, and giving
       // the directory back reads every file in it as a document. The
-      // pattern names the directory skipped on this path, so it takes this
-      // register out whichever directory that is.
+      // pattern names the outermost directory skipped on this path, so it
+      // takes this register out whichever directory that is. Giving back one
+      // of several leaves the walk to skip the next, so the hint names each.
+      const one = entry.directories.length === 1;
+      const given = entry.directories.map((name) => `"!${name}"`);
       return [
-        `the run leaves it out: it is under ${entry.directory}/, a directory the walk skips by default`,
-        `add "!**/${entry.directory}/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!${entry.directory}", or "!${entry.directory}" in "ignore"`,
+        `the run leaves it out: it is under ${listed(entry.directories.map((name) => `${name}/`))}, ${one ? 'a directory' : 'directories'} the walk skips by default`,
+        `add "!**/${outermost}/**" to "registers.files" where it is not a register of yours, or give the ${one ? 'directory' : 'directories'} back with ${given.map((name) => `--ignore ${name}`).join(' ')}, or ${listed(given)} in "ignore"`,
       ];
     }
     case 'size':
@@ -1303,7 +1316,7 @@ function unreadBecause(entry: Exclude<UnreadRegister, { reason: 'no-file' }>): r
  */
 function uncountedRows(options: RuleOptions, emit: Emit): void {
   for (const line of options.uncountedRows ?? []) {
-    const [why, hint] = UNCOUNTED_BECAUSE[line.cause];
+    const [why, hint] = uncountedBecause(line);
     emit('uncounted-register-row', () => ({
       message: `this ${LINE_ROLES[line.role]} in a register is no row the run counted, so no release can gate it: ${why}`,
       at: { file: line.file, span: { start: { offset: 0, line: line.line, column: 1 }, end: { offset: 0, line: line.line, column: 1 } } },
@@ -1444,8 +1457,29 @@ const UNCOUNTED_BECAUSE: Readonly<Record<UncountedCause, readonly [string, strin
     'it opens a heading or a code fence, where GitHub ends the table',
     'put a blank line above it: GitHub ends the table at this line, but the release reads on to a blank line',
   ],
+  // Block-quote markers alone; a line that holds a character is worded below.
+  // Neither says whether GitHub ends the table there: that hangs on the line's
+  // indent and on the quote the table is in, and the remedy does not.
+  'looks-blank': [
+    'it holds nothing but ">", so it is no blank line, and the release reads on past it',
+    'delete it where the table goes on, or put an empty line in its place where the table ends',
+  ],
   'not-counted': ['nothing read it as a register row', "write it as a row of the register's table, or move it out of the register"],
 };
+
+/**
+ * Why a line is uncounted, and the hint. A line that looks blank names what
+ * it holds, since nobody can see it. The hint takes the two cases apart: an
+ * empty line between two rows ends the table there, and the rows under it
+ * are no table's.
+ */
+function uncountedBecause(line: UncountedLine): readonly [string, string] {
+  if (line.character === undefined) return UNCOUNTED_BECAUSE[line.cause];
+  return [
+    `it looks blank and holds ${line.character}, so it is no blank line, and the release reads on past it`,
+    'delete it where the table goes on, or make it an empty line where the table ends',
+  ];
+}
 
 /** A whole file, as a finding places it: at its first line. */
 const firstLine = (file: string): SourceRef => ({ file, span: { start: START, end: START } });

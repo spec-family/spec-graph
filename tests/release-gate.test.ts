@@ -107,6 +107,32 @@ describe('the release gate', () => {
     }
   });
 
+  it('shows the error that fails a release, on a line where a lowered rule speaks too', async () => {
+    const root = `tests/fixtures/.tmp/release-gate-form-${process.pid}`;
+    await rm(root, { recursive: true, force: true });
+    try {
+      await mkdir(root, { recursive: true });
+      await writeFile(`${root}/.spec-graph.json`, JSON.stringify({ patterns: ['*.md'], registers: configOf('malformed-register-line') }));
+      await writeFile(`${root}/review.md`, register('|  | Lost. | open |', '| `b` | Over. | done (before 0.6) |'));
+      const reported = async (...lowered: string[]): Promise<[number, string[]]> => {
+        let out = '';
+        const argv = ['check', '--release', '0.6.0', '--format', 'json', ...lowered.flatMap((rule) => ['--rule', `${rule}=warning`])];
+        const code = await main({ argv, cwd: `${process.cwd()}/${root}`, stdout: (text) => (out += text), stderr: () => {}, env: { NO_COLOR: '1' }, isTTY: false });
+        return [code, JSON.parse(out).findings.map((d: { rule: string; severity: string; line: number }) => `${d.rule} ${d.severity} ${d.line}`)];
+      };
+      // The register's first line outside the form is line 5, which the
+      // account holds as uncounted too: one defect is one finding.
+      expect(await reported()).toEqual([EXIT_FAILED, ['uncounted-register-row error 5', 'malformed-release-target error 6']]);
+      // The form's leg still fails the run, so its error shows.
+      const both = ['uncounted-register-row', 'malformed-release-target'];
+      expect(await reported(...both)).toEqual([EXIT_FAILED, ['malformed-register-line error 5', 'uncounted-register-row warning 5', 'malformed-release-target warning 6']]);
+      // Lowered with them, it says the line again and no more.
+      expect(await reported(...both, 'malformed-register-line')).toEqual([0, ['uncounted-register-row warning 5', 'malformed-release-target warning 6']]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   for (const rule of Object.keys(FAILS_ALONE)) {
     it(`fails on ${rule} whatever strict, the configuration and a baseline say, and only a --rule for the run lowers it`, async () => {
       const root = `tests/fixtures/.tmp/release-gate-${rule}-${process.pid}`;

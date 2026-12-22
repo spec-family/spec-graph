@@ -358,14 +358,20 @@ export function runRules(graph: SpecGraph, corpus: ResolvedCorpus, options: Rule
   // One defect is one finding: a row left out for its key is said once, by
   // `duplicate-key` where that is an error, and by its line where the rule
   // was lowered; a line of a strict register the account already holds as
-  // uncounted, or whose target does not read, is said by that finding alone.
+  // uncounted, or whose target does not read, is said by that finding alone,
+  // unless a `--rule` lowered that finding and not the form's: an error
+  // behind a warning would fail a run that shows no error.
   // What is shown alone: the exit reads the account.
   const keyed = new Set(out.filter((finding) => finding.rule === 'duplicate-key' && finding.severity === 'error').map(lineOf));
-  const said = new Set(out.filter((finding) => SAID_BEFORE_FORM.has(finding.rule)).map(lineOf));
+  const saying = out.filter((finding) => SAID_BEFORE_FORM.has(finding.rule));
+  const said = new Set(saying.map(lineOf));
+  const saidAsError = new Set(saying.filter((finding) => finding.severity === 'error').map(lineOf));
   return sortDiagnostics(
-    out.filter((finding) =>
-      finding.rule === 'uncounted-register-row' ? !keyed.has(lineOf(finding)) : finding.rule !== 'malformed-register-line' || !said.has(lineOf(finding)),
-    ),
+    out.filter((finding) => {
+      if (finding.rule === 'uncounted-register-row') return !keyed.has(lineOf(finding));
+      if (finding.rule !== 'malformed-register-line') return true;
+      return !(finding.severity === 'error' ? saidAsError : said).has(lineOf(finding));
+    }),
   );
 }
 

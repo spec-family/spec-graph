@@ -739,14 +739,6 @@
   },
   {
    "file": "src/glob.ts",
-   "mutator": "ArrayDeclaration",
-   "original": "[]",
-   "replacement": "[\"Stryker was here\"]",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/glob.ts",
    "mutator": "ArrowFunction",
    "original": "() => null",
    "replacement": "() => undefined",
@@ -822,14 +814,6 @@
    "mutator": "OptionalChaining",
    "original": "options.onOversized?.(file)",
    "replacement": "options.onOversized(file)",
-   "kind": "unexplained",
-   "count": 1
-  },
-  {
-   "file": "src/glob.ts",
-   "mutator": "StringLiteral",
-   "original": "'either'",
-   "replacement": "\"\"",
    "kind": "unexplained",
    "count": 1
   },
@@ -1336,14 +1320,6 @@
    "replacement": "[\"Stryker was here\"]",
    "kind": "unexplained",
    "count": 2
-  },
-  {
-   "file": "src/rules.ts",
-   "mutator": "BooleanLiteral",
-   "original": "false",
-   "replacement": "true",
-   "kind": "unexplained",
-   "count": 1
   },
   {
    "file": "src/rules.ts",

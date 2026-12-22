@@ -11,14 +11,14 @@ the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 
-## Unreleased
+## 0.32.0
 
 `check --release` answers from an account of the registers it gates, not
 from which rules fired (ADR-0035): what `registers.files` matches against
 what the run read, and each table line in a register against the rows it
 counted. Release runs that passed can fail after upgrading, and an ordinary
 `check` warns where it did not, which fails a `--strict` run: every change
-below that can is listed under Changed, with what to do.
+below that can has an Upgrading note, with what to do.
 
 ### Changed
 
@@ -47,12 +47,12 @@ below that can is listed under Changed, with what to do.
   no row on**, `uncounted-register-row`, a new rule. A key cell that is
   only an anchor or a placeholder such as `?`, `TBD` or `-`, a key a row
   above or a log already holds, a table after a `<!--` that never closes,
-  a table under a header that is not a register's, a header-only table, or
-  a delimiter row with a tab, a no-break space or a lone carriage return in
-  it left a row out of the gate with no finding, or with one the
-  configuration could lower. Each register's table lines are read by a
-  reader that knows nothing of comments or fences, and each line that is
-  neither a register table's header or delimiter row nor a row the graph
+  a table under a header that is not a register's, or a delimiter row with a
+  tab or a no-break space among its dashes, or a lone carriage return
+  between its pipes, left a row out of the gate with no finding, or with
+  one the configuration could lower. Each register's table lines are read
+  by a reader that knows nothing of comments or fences, and each line that
+  is neither a register table's header or delimiter row nor a row the graph
   counts is a finding, at the line, saying what left it out. A pipe table
   in a fence or a comment in a register is counted as such lines: move it
   out of the register. A heading or a fence opener right under a table,
@@ -85,9 +85,13 @@ below that can is listed under Changed, with what to do.
   for the run: `check docs/one.md` says nothing of the other registers.
 - **JSON carries `account`** on every run that configures registers:
   `unread`, `uncounted`, `malformed` and `blocking`, `waived`, the rules a
-  typed `--rule` waived, and `passed`. Each register in `registers`
-  carries `rows`, the rows the graph counted in it. `release` stays the
-  string it was. The text report of a release run adds one line, such as
+  typed `--rule` waived, and `passed`. An `unread` entry gives its `reason`,
+  and its `directories` where ones the walk skips by default leave it out;
+  an `uncounted` line gives its `cause`, and its `character`, such as
+  `U+00A0`, where it looks blank and holds one that shows as nothing. Each
+  register in `registers` carries `rows`, the rows the graph counted in it.
+  `release` stays the string it was. The text report of a release run adds
+  one line, such as
   `release 0.6.0: every register read, 1 row uncounted, no open row reaches it`.
 
   Upgrading: a release run now fails where a register goes unread and on
@@ -95,26 +99,25 @@ below that can is listed under Changed, with what to do.
   `check` warns of both, which fails `--strict` and counts toward
   `--max-warnings`. Give a register back to the run (a pattern that
   reaches it, no `ignore` over it, `--ignore "!build"`, no `@spec-ignore`),
-  correct `registers.files` and the header, give each row a key of its own
-  and no placeholder, close an open comment above a table, and move a
-  table that is no register's out of the register file. A pattern led by
-  `**`, such as `**/review.md`, now matches at any depth under
-  `node_modules/`, `vendor/`, `build/`, `dist/` and the other directories
-  the walk skips by default: keep a dependency's files or a built copy out
-  with `!**/<directory>/**` in `registers.files`, such as
-  `!**/node_modules/**` or `!**/dist/**`, as the hint names it, not with
-  the `--ignore` it names beside it, which has the run read every file in
-  the directory. A
-  release step that must pass over a part of the account passes
-  `--rule <rule>=off` itself, which JSON `account.waived` lists; the
-  configuration waives nothing. A row `duplicate-key` leaves out still
-  fails a release where the configuration lowers the rule, as
-  `uncounted-register-row`. A register file whose own id collides now
-  warns as `duplicate-id`, which fails a `--strict` run, instead of
-  failing the release. A `registers.files` of negations alone is refused under
-  `--release`. Pin a release workflow to `@spec-family/spec-graph@0.32.0`
-  or later: an older release runs the older gate over the same command and
-  says nothing of what it did not read.
+  correct `registers.files`, the header and the delimiter row, give each row
+  a key of its own and no placeholder, leave an empty line under each table,
+  close an open comment above a table, and move a table that is no
+  register's out of the register file. A pattern led by `**`, such as
+  `**/review.md`, now matches at any depth under `node_modules/`, `vendor/`,
+  `build/`, `dist/` and the other directories the walk skips by default:
+  keep a dependency's files or a built copy out with `!**/<directory>/**` in
+  `registers.files`, such as `!**/node_modules/**` or `!**/dist/**`, as the
+  hint names it, not with the `--ignore` it names beside it, which has the
+  run read every file in the directory. A release step that must pass over a
+  part of the account passes `--rule <rule>=off` itself, which JSON
+  `account.waived` lists; the configuration waives nothing. A row
+  `duplicate-key` leaves out still fails a release where the configuration
+  lowers the rule, as `uncounted-register-row`. A register file whose own id
+  collides now warns as `duplicate-id`, which fails a `--strict` run,
+  instead of failing the release. A `registers.files` of negations alone is
+  refused under `--release`. Pin a release workflow to
+  `@spec-family/spec-graph@0.32.0` or later: an older release runs the older
+  gate over the same command and says nothing of what it did not read.
 
 ### Added
 

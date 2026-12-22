@@ -136,6 +136,8 @@ type State =
   | { readonly kind: 'fence'; readonly mark: string }
   | { readonly kind: 'header' | 'table'; readonly table: TableShape };
 
+// mutation-equivalent next-line ObjectLiteral `{ kind: 'block' }` -> `{}`: step reads a state as a block for being none of the kinds it compares, so no reader asks this one its kind
+// mutation-equivalent next-line StringLiteral `'block'` -> `""`: as above, no reader compares a kind with 'block'
 const BLOCK: State = { kind: 'block' };
 
 /** A register table's column count and where its key and its status are. */
@@ -205,11 +207,14 @@ function inBlock(lines: readonly string[], index: number): State {
   const n = index + 1;
   if (index === 0 && line === '---') {
     if (!lines.includes('---', 1)) refuse(n, 'front-matter');
+    // mutation-equivalent next-line ArrayDeclaration `[]` -> `["Stryker was here"]`: schemaOf finds a header by the names it knows and no front matter line can write this one, so neither its answer on any order of the four keys nor the check for a repeated key changes
     return { kind: 'front', keys: [] };
   }
   if (line.startsWith('#')) {
     const run = runOf(line, '#');
     if (run > 6 || line[run] !== ' ') refuse(n, 'heading');
+    // mutation-equivalent next-line MethodExpression `line.slice(run + 1)` -> `line`: the marks and the space before a heading's text are plain characters that open and end no link, autolink or target, so the text reads alike with them
+    // mutation-equivalent next-line ArithmeticOperator `run + 1` -> `run - 1`: as above, for one mark and the space
     checkText(line.slice(run + 1), n);
     return BLOCK;
   }
@@ -432,7 +437,9 @@ interface Inline {
 }
 
 function inline(text: string, n: number): Inline {
+  // mutation-equivalent next-line StringLiteral `''` -> `"Stryker was here!"`: outside is only searched for an autolink or a target, and no text opens one with this before it
   let outside = '';
+  // mutation-equivalent next-line StringLiteral `''` -> `"Stryker was here!"`: as above for shown, which normalization leaves as it is
   let shown = '';
   let label = false;
   let at = 0;

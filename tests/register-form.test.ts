@@ -254,6 +254,10 @@ describe('the strict form reader', () => {
       [table('| <a id="K-1"></a>  K-1 | A | open |'), '5 key <a id="K-1"></a>  K-1'],
       [table('| K 1 | A | open |'), '5 key K 1'],
       [table('| `K-1 | A | open |'), '5 key `K-1'],
+      // Only the plain space pads a cell.
+      [table('|  K-1  | A | open |'), 'in form'],
+      [table('| \u{A0}K-1 | A | open |'), '5 key \u{A0}K-1'],
+      [table('| K-1\u{3000} | A | open |'), '5 key K-1\u{3000}'],
       [table('| -K | A | open |'), '5 key -K'],
       [table('| www.example.org | A | open |'), '5 autolink'],
       [table('| x.WWW.y | A | open |'), '5 autolink'],
@@ -361,25 +365,6 @@ describe('the strict form reader', () => {
     });
   });
 
-  it('reads a code span to the first run that closes it, in time linear in the line', () => {
-    // Listing every run up to the end of the line for each span took six
-    // seconds over the first line on the machine that found it, and reads it
-    // in milliseconds now. Runs of different lengths that nothing closes are
-    // the longest search of all, and the first of them refuses the line.
-    // The space keeps two spans' ticks from being one run.
-    const spans = Array.from({ length: 10_000 }, () => '`a`').join(' ');
-    const unclosed = Array.from({ length: 300 }, (_, i) => '`'.repeat(300 - i)).join(' ');
-    for (const [line, expected] of [
-      [`A ${spans}`, 'in form'],
-      [`A ${unclosed}`, '1 code-span'],
-      [`A ${spans} ${unclosed}`, '1 code-span'],
-    ] as const) {
-      const started = performance.now();
-      expect(verdict(line)).toBe(expected);
-      expect(performance.now() - started, expected).toBeLessThan(2000);
-    }
-  });
-
   it('lets a bug through, rather than reading it as a line outside the form', () => {
     const broken = { ...strict(), statuses: { get: () => { throw new TypeError('bug'); } } } as unknown as RegisterCheck;
     expect(() => readForm(table('| K-1 | A | open |'), false, broken)).toThrow(TypeError);
@@ -442,6 +427,69 @@ describe('the agreement of the two readers', () => {
     expect(disagreement(rows, [extracted(7, 'K-3', 'open'), extracted(5, 'K-01', 'open')], Infinity)).toEqual({ line: 5, reason: 'key-differs', detail: 'K-01' });
     expect(disagreement(rows, [extracted(7, 'K-3', 'open')], 7)).toBeNull();
     expect(disagreement(rows, [extracted(7, 'K-3', 'open')], 8)).toEqual({ line: 7, reason: 'row-unread', detail: 'K-3' });
+  });
+});
+
+/** `unit` written over and over, to about `size` characters. */
+const long = (unit: string, size = 100_000): string => unit.repeat(Math.ceil(size / unit.length));
+
+/** Runs of ticks of lengths no two of which are the same, so that nothing closes one. */
+const unclosed = (): string => Array.from({ length: 440 }, (_, i) => '`'.repeat(440 - i)).join(' ');
+
+/** A code span, and the space that keeps its ticks and the next span's from being one run. */
+const SPAN = `\`${'a'.repeat(13)}\` `;
+
+/** Two marks that normalization sorts, each time they stand in this order. */
+const MARKS = '\u{301}\u{316}';
+
+describe('the time the form reader takes', () => {
+  // Each row is about 100,000 characters of what makes one scan of the reader
+  // read the most again, and is read in some 60 milliseconds or fewer. A row
+  // marked as slow took from 2 to 7 seconds while its scan started again
+  // inside what it had read. The others never were, and hold the next change
+  // to that. The spans are long enough that a scan which starts again at each
+  // of them ends well within the clock of a mutation run.
+  it.each<readonly [string, string, () => string]>([
+    ['spaces inside a cell', 'in form', () => table(`| K-1 | a${long(' ')}b | open |`)], // was slow
+    ['spaces inside a key cell', '5 key', () => table(`| K${long(' ')}1 | A | open |`)], // was slow
+    ['spaces inside a status cell', 'in form', () => table(`| K-1 | A | done:${long(' ')}x |`)], // was slow
+    ['spaces around a cell', 'in form', () => table(`| K-1 |${long(' ', 50_000)}a${long(' ', 50_000)}| open |`)],
+    ['a cell of spaces', 'in form', () => table(`| K-1 |${long(' ')}| open |`)],
+    ['the dashes of a delimiter row', 'in form', () => lines('| Key | Status |', `| --- | ${long('-')} |`)],
+    ['the dashes of a delimiter row nothing ends', '2 delimiter', () => lines('| Key | Status |', `| --- | ${long('-')}`)],
+    ['the spaces of a delimiter row nothing ends', '2 delimiter', () => lines('| Key | Status |', `| --- |${long(' ', 50_000)}-${long(' ', 50_000)}x`)],
+    ['the columns of a table', 'in form', () => lines(`| Key | Status ${long('| a ', 33_000)}|`, `| - | - ${long('| - ', 33_000)}|`, `| K-1 | open ${long('| a ', 33_000)}|`)],
+    ['a long key', 'in form', () => table(`| ${long('K-')}1 | A | open |`)],
+    ['a long key in ticks nothing closes', '5 key', () => table(`| \`${long('K-')} | A | open |`)],
+    ['a long row anchor', 'in form', () => table(`| <a id="${long('K-', 50_000)}1"></a> ${long('K-', 50_000)}1 | A | open |`)],
+    ['a row anchor nothing closes', '5 key', () => table(`| <a id="${long('K-')} | A | open |`)],
+    ['a closing fence with a long tail', '2 fence-closer', () => lines('```', `\`\`\`${long(' ')}`, '```')],
+    ['a long fence, a long tail and a word', 'in form', () => lines('```', `${long('`', 50_000)}${long(' ', 50_000)}x`, '```')],
+    ['many fences', 'in form', () => long('```\n~~~\n```\n')],
+    ['links', 'in form', () => `A ${long('[a](b) ')}b`],
+    ['a destination that never closes', '1 link', () => `A [a](${long('b')}`],
+    ['labels whose destinations never close', '1 link', () => `A ${long('[a](b ')}b`],
+    ['a label that never closes', '1 link', () => `A [${long('a')}`],
+    ['emphasis marks', 'in form', () => `A ${long('*_~')}`],
+    ['code spans', 'in form', () => `A ${long(SPAN)}b`], // was slow
+    ['a code span over runs of another length', 'in form', () => `A \` ${long('`` ')}\``],
+    ['runs of ticks nothing closes', '1 code-span', () => `A ${unclosed()}`],
+    ['code spans, then runs of ticks nothing closes', '1 code-span', () => `A ${long(SPAN)}${unclosed()}`], // was slow
+    ['backslashes', 'in form', () => `A ${long('\\\\')}b`],
+    ['escaped pipes', 'in form', () => table(`| K-1 | ${long('\\|')} | open |`)],
+    ['targets in code spans', 'in form', () => `A ${long('`(before v1.2.0)` ')}b`], // was slow
+    ['targets an open status never closes', '5 open-status', () => table(`| K-1 | A | open ${long('(before ')}x |`)],
+    ['targets a closed status never closes', '5 closed-status', () => table(`| K-1 | A | done ${long('(before ')}x |`)],
+    ['parentheses and the spaces after them', 'in form', () => `A ${long('(   ')}b`],
+    ['marks normalization sorts, in text', 'in form', () => `A${long(MARKS)}`], // was slow
+    ['marks normalization sorts, in a closed status', 'in form', () => table(`| K-1 | A | done A${long(MARKS)} |`)], // was slow
+  ])('is linear in the text: %s', (_, expected, text) => {
+    const written = text();
+    const started = performance.now();
+    const { refusal } = readForm(written, false, strict());
+    const took = performance.now() - started;
+    expect(refusal === null ? 'in form' : `${refusal.line} ${refusal.reason}`).toBe(expected);
+    expect(took).toBeLessThan(1000);
   });
 });
 

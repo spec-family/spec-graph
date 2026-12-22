@@ -350,8 +350,19 @@ function cellsOf(line: string, n: number, reason: FormReason): string[] {
   if (parts.pop() !== '') refuse(n, reason);
   return parts.map((part) => {
     if (!part.startsWith(' ') || !part.endsWith(' ')) refuse(n, reason);
-    return part.replace(/^ +| +$/g, '');
+    return unpadded(part);
   });
+}
+
+/**
+ * A cell without the spaces that pad it, and no other whitespace. A pattern
+ * for the spaces at its end reads a run of them inside it once from each of
+ * them, and `trim` takes more than spaces.
+ */
+function unpadded(part: string): string {
+  let end = part.length;
+  while (part[end - 1] === ' ') end -= 1;
+  return part.slice(runOf(part, ' '), end);
 }
 
 function readRow(table: TableShape, line: string, n: number, check: RegisterCheck): FormRow {
@@ -382,20 +393,20 @@ function keyOf(cell: string, n: number): string {
 function statusOf(cell: string, n: number, check: RegisterCheck): string {
   const word = cell.split(WORD_END)[0]!;
   if (!check.words.includes(word)) refuse(n, 'unknown-status', word);
+  // Two targets are never in the one form, so only a cell that opens one is
+  // read for it: each that nothing closes is read to the end of the cell.
+  const count = triggers(cell);
+  const canonical = count === 1 ? canonicalTarget(cell) : '';
   if (!check.statuses.get(word.toLowerCase())!.closes) {
-    if (cell !== `${word}${canonicalTarget(cell)}`) refuse(n, 'open-status', cell);
+    if (cell !== `${word}${canonical}`) refuse(n, 'open-status', cell);
     return word;
   }
   const rest = cell.slice(word.length);
   if (rest !== '' && !SEPARATORS.includes(rest[0]!)) refuse(n, 'closed-status', cell);
   const read = inline(rest, n);
   autolinks(read, n);
-  const count = triggers(cell);
   if (triggers(shownOf(read.shown)) > count) refuse(n, 'target');
-  if (count > 0) {
-    const canonical = canonicalTarget(cell);
-    if (count > 1 || canonical === '' || !cell.includes(canonical)) refuse(n, 'closed-status', cell);
-  }
+  if (count > 0 && (canonical === '' || !cell.includes(canonical))) refuse(n, 'closed-status', cell);
   return word;
 }
 
@@ -510,5 +521,14 @@ function autolinks(read: Inline, n: number): void {
 /** How many targets a text opens, as spec-graph's trigger reads them. */
 const triggers = (text: string): number => [...text.matchAll(TARGET_OPENS)].length;
 
-/** Text as GitHub may show it, with what Unicode normalization folds folded: a full-width parenthesis is a parenthesis. */
-const shownOf = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFKC');
+/**
+ * Text as GitHub may show it, with what Unicode normalization folds folded: a
+ * full-width parenthesis is a parenthesis. Each character is decomposed
+ * alone, since normalization sorts a run of marks in time quadratic in the
+ * run, and no mark is left here to have an order.
+ */
+const shownOf = (text: string): string =>
+  text
+    .replace(/\P{ASCII}/gu, (c) => c.normalize('NFKD'))
+    .replace(/\p{M}/gu, '')
+    .normalize('NFKC');

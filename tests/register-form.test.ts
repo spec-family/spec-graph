@@ -292,6 +292,7 @@ describe('the strict form reader', () => {
       [table('| K-1 | A | done (before  v1.2.0) |'), '5 closed-status done (before  v1.2.0)'],
       [table('| K-1 | A | done: `(before v1.2.0)` |'), '5 closed-status done: `(before v1.2.0)`'],
       [table('| K-1 | A | done: \u{FF08}before v1.2.0) |'), '5 target'],
+      [table('| K-1 | A | done: (bef\u{F6}re v1.2.0) |'), '5 target'],
       [table('| K-1 | A | done: (be*fore* v1.2.0) |'), '5 target'],
       [table('| K-1 | A | done: http://x.org |'), '5 autolink'],
       [table('| K-1 | A | done: a & b |'), '5 plain-text U+0026'],
@@ -310,6 +311,8 @@ describe('the strict form reader', () => {
       ['A \\(before v1.0.0)', '1 target'],
       ['A ( before v1.0.0)', '1 target'],
       ['A (\u{301}before v1.0.0)', '1 target'],
+      // A letter and its mark as one character fold as the two do.
+      ['A (bef\u{F6}re v1.0.0)', '1 target'],
       ['A `b` c', 'in form'],
       ['A `(before v1.0.0)` and `b`', 'in form'],
       ['A `b` c `d` e', 'in form'],

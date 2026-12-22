@@ -95,7 +95,7 @@ export function readForm(text: string, bom: boolean, check: RegisterCheck): Form
     if (state.kind === 'header') refuse(lines.length, 'delimiter');
     return { rows, refusal: null };
   } catch (error) {
-    // mutation-equivalent next-line ConditionalExpression `!(error instanceof Refusal)` -> `false`: nothing the reader calls throws anything but a refusal, so the test only keeps a bug from reading as a line outside the form
+    // A bug is no line outside the form.
     if (!(error instanceof Refusal)) throw error;
     return { rows, refusal: { line: error.line, reason: error.reason, detail: error.detail } };
   }
@@ -458,10 +458,10 @@ function inline(text: string, n: number): Inline {
     } else if (c === '`') {
       const run = runOf(text.slice(here), '`');
       const from = here + run;
-      const close = [...text.slice(from).matchAll(/`+/g)].find((found) => found[0].length === run);
-      if (close === undefined) refuse(n, 'code-span');
-      shown += text.slice(from, from + close.index);
-      resume = from + close.index + run;
+      const length = spanLength(text.slice(from), run);
+      if (length === undefined) refuse(n, 'code-span');
+      shown += text.slice(from, from + length);
+      resume = from + length + run;
     } else if (c === '*' || c === '_' || c === '~') {
       // An emphasis mark shows as nothing, so it is in neither text.
     } else if (c === '[') {
@@ -480,6 +480,19 @@ function inline(text: string, n: number): Inline {
   }
   if (label) refuse(n, 'link');
   return { outside, shown };
+}
+
+/**
+ * How long a code span is that `run` backticks opened, up to the first run
+ * of as many, or nothing where no such run closes it.
+ *
+ * It reads no further than that run. The reader goes on after it, and
+ * refuses the line at a span nothing closes, so a line's text is searched
+ * once for all its spans together and at most once more.
+ */
+function spanLength(text: string, run: number): number | undefined {
+  for (const found of text.matchAll(/`+/g)) if (found[0].length === run) return found.index;
+  return undefined;
 }
 
 /** Inline text outside a status cell: no autolink, and no target but one quoted in a code span. */

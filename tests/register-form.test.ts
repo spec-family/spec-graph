@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parseConfig } from '../src/config.js';
 import { disagreement, readForm, type FormRow } from '../src/register-form.js';
-import { createRegisterCheck, registerRows, releaseTargetOf, summariseRegisters, TARGET_OPENS } from '../src/registers.js';
+import { createRegisterCheck, registerRows, releaseTargetOf, summariseRegisters, TARGET_OPENS, type RegisterCheck } from '../src/registers.js';
 import { readTableLines } from '../src/release-account.js';
 import { runRules } from '../src/rules.js';
 import { analyseSources } from '../src/runner.js';
@@ -31,8 +31,20 @@ const verdict = (text: string, bom = false): string => {
   return refusal === null ? 'in form' : [refusal.line, refusal.reason, refusal.detail].filter((part) => part !== '').join(' ');
 };
 
-/** Each text with its verdict, so that a failure names the text. */
+/**
+ * The rows the form reads in a text, up to its first line outside the form,
+ * on a line the account's naive reader reads as no body line. That reader's
+ * body lines are what the account's uncounted leg holds to a counted row
+ * (ADR-0035), so a row on any other line is one it would never have held.
+ */
+const strays = (text: string): string[] => {
+  const roles = readTableLines(text);
+  return readForm(text, false, strict()).rows.filter((row) => roles.get(row.line) !== 'body').map((row) => `${JSON.stringify(text)} ${row.line}`);
+};
+
+/** Each text with its verdict, so that a failure names the text. No text here, refused or not, may hold a stray row. */
 const verdicts = (cases: readonly (readonly [string, string])[]): void => {
+  expect(cases.flatMap(([text]) => strays(text))).toEqual([]);
   expect(cases.map(([text]) => `${JSON.stringify(text)} ${verdict(text)}`)).toEqual(cases.map(([text, expected]) => `${JSON.stringify(text)} ${expected}`));
 };
 
@@ -296,6 +308,9 @@ describe('the strict form reader', () => {
       ['A (\u{301}before v1.0.0)', '1 target'],
       ['A `b` c', 'in form'],
       ['A `(before v1.0.0)` and `b`', 'in form'],
+      ['A `b` c `d` e', 'in form'],
+      // Read to the last tick, the two spans would be one and quote the `<`.
+      ['A `b` < `d` e', '1 plain-text U+003C'],
       ['A `b c', '1 code-span'],
       ['A ``b`c`` d', 'in form'],
       ['A ``b` c', '1 code-span'],
@@ -346,12 +361,34 @@ describe('the strict form reader', () => {
     });
   });
 
+  it('reads a code span to the first run that closes it, in time linear in the line', () => {
+    // Listing every run up to the end of the line for each span took six
+    // seconds over the first line on the machine that found it, and reads it
+    // in milliseconds now. Runs of different lengths that nothing closes are
+    // the longest search of all, and the first of them refuses the line.
+    const spans = '`a`'.repeat(10_000);
+    const unclosed = Array.from({ length: 300 }, (_, i) => '`'.repeat(300 - i)).join(' ');
+    for (const [line, expected] of [
+      [`A ${spans}`, 'in form'],
+      [`A ${unclosed}`, '1 code-span'],
+      [`A ${spans} ${unclosed}`, '1 code-span'],
+    ] as const) {
+      const started = performance.now();
+      expect(verdict(line)).toBe(expected);
+      expect(performance.now() - started, expected).toBeLessThan(2000);
+    }
+  });
+
+  it('lets a bug through, rather than reading it as a line outside the form', () => {
+    const broken = { ...strict(), statuses: { get: () => { throw new TypeError('bug'); } } } as unknown as RegisterCheck;
+    expect(() => readForm(table('| K-1 | A | open |'), false, broken)).toThrow(TypeError);
+  });
+
   it('reads a row only where the naive reader of the account reads a body line', () => {
-    // The account's uncounted leg reads every body line a naive reader finds
-    // (ADR-0035). A row of the form on any other line would be one the
-    // account never held to a counted row.
+    // `verdicts` holds this over each text of this file it reads. Here are
+    // the texts that surely hold rows, and those refused right after one.
     const texts = [
-      ...['pass-register', 'pass-closed-rows'].map((name) => read(`${name}.md`)),
+      ...PASSING.filter((name) => name !== 'pass-inline').map((name) => read(`${name}.md`)),
       table('| K-1 | A | open |', '| K-2 | B | done |'),
       lines('| Key | Status |', '| --- | --- |', '| K-1 | open |'),
       lines('# R', '| Key | Status |', '|---|:-:|', '| K-1 | open |', '', '## S', '', '| ID | Status |', '| --- | --- |', '| D-1 | done |', ''),
@@ -361,8 +398,19 @@ describe('the strict form reader', () => {
       const { rows, refusal } = readForm(text, false, strict());
       expect(refusal).toBeNull();
       expect(rows.length).toBeGreaterThan(0);
-      const roles = readTableLines(text);
-      expect(rows.filter((row) => roles.get(row.line) !== 'body')).toEqual([]);
+      expect(strays(text)).toEqual([]);
+    }
+    const row = '| K-1 | A | open |';
+    const refused = [
+      ...[...RECORDED, ...UNRECORDED].map(([name]) => read(`${name}.md`)).filter((text) => readForm(text, false, strict()).rows.length > 0),
+      ...['A', '- A', '# A', '```', '---', '<!-- A -->', '| K-2 | B |', '| --- | --- | --- |', '| K-2 | `a|b` | open |', ' | K-2 | B | open |'].map((next) => table(row, next)),
+      ...['# A & B', '~~~js', '| Key | Status |\n| K-2 | open |'].map((next) => table(row, '', next)),
+    ];
+    for (const text of refused) {
+      const { rows, refusal } = readForm(text, false, strict());
+      expect(refusal, text).not.toBeNull();
+      expect(rows.length, text).toBeGreaterThan(0);
+      expect(strays(text)).toEqual([]);
     }
   });
 });

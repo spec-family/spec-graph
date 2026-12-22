@@ -58,6 +58,7 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
   const { check } = input;
   const rows = registerRows(input.corpus, check);
   const rowLines = linesByFile(rows.map((row) => row.at));
+  const fileRows = rowsByFile(rows);
   const leftOut = linesByFile(input.corpus.duplicates.filter((duplicate) => duplicate.row === true).map((duplicate) => duplicate.at));
   const unread = [...input.unread];
   const uncounted: UncountedLine[] = [];
@@ -69,7 +70,7 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
     }
     uncounted.push(...uncountedLines(path, scanned, rowLines.get(path) ?? NONE, leftOut.get(path) ?? NONE));
     if (check.strict) {
-      const first = firstUnformed(path, scanned, rows.filter((row) => row.at.file === path), check);
+      const first = firstUnformed(path, scanned, fileRows.get(path) ?? [], check);
       if (first !== null) unformed.push(first);
     }
   }
@@ -99,6 +100,17 @@ export function releaseAccount(input: AccountInput): ReleaseAccount {
 const NONE: ReadonlySet<number> = new Set();
 
 const accounted = (row: DocumentNode): AccountedRow => ({ file: row.at.file, line: row.at.span.start.line, key: row.id });
+
+/** The rows each file holds, by file. */
+function rowsByFile(rows: readonly DocumentNode[]): Map<string, DocumentNode[]> {
+  const byFile = new Map<string, DocumentNode[]>();
+  for (const row of rows) {
+    const held = byFile.get(row.at.file) ?? [];
+    byFile.set(row.at.file, held);
+    held.push(row);
+  }
+  return byFile;
+}
 
 /** The lines each file holds a place on, by file. */
 function linesByFile(places: readonly { readonly file: string; readonly span: { readonly start: { readonly line: number } } }[]): Map<string, Set<number>> {

@@ -261,7 +261,7 @@ time can grow with the square of one very long line
 
 **Verified, not just covered.** 3,545 tests; 99.69% statement and 99.89% line
 coverage. Coverage says a line ran, so the suite is also held to its mutants -
-98.05% of 15,773 detected in CI's last full sweep, and a pull request fails on
+98.08% of 15,813 detected in CI's last full sweep, and a pull request fails on
 a mutant of a line it changes that no test detects - because a vocabulary entry or a boundary
 condition can be weakened by an ordinary-looking refactor without a single test
 going red. [ADR-0007](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0007-mutation-testing.md) is straight about what

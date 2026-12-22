@@ -1458,8 +1458,10 @@ const UNCOUNTED_BECAUSE: Readonly<Record<UncountedCause, readonly [string, strin
     'put a blank line above it: GitHub ends the table at this line, but the release reads on to a blank line',
   ],
   // Block-quote markers alone; a line that holds a character is worded below.
+  // Neither says whether GitHub ends the table there: that hangs on the line's
+  // indent and on the quote the table is in, and the remedy does not.
   'looks-blank': [
-    "it is a block quote's empty line, where GitHub ends a table, but the release reads on to a blank line",
+    'it holds nothing but ">", so it is no blank line, and the release reads on past it',
     'delete it where the table goes on, or put an empty line in its place where the table ends',
   ],
   'not-counted': ['nothing read it as a register row', "write it as a row of the register's table, or move it out of the register"],
@@ -1474,7 +1476,7 @@ const UNCOUNTED_BECAUSE: Readonly<Record<UncountedCause, readonly [string, strin
 function uncountedBecause(line: UncountedLine): readonly [string, string] {
   if (line.character === undefined) return UNCOUNTED_BECAUSE[line.cause];
   return [
-    `it looks blank and holds ${line.character}, so it is no blank line and ends no table`,
+    `it looks blank and holds ${line.character}, so it is no blank line, and the release reads on past it`,
     'delete it where the table goes on, or make it an empty line where the table ends',
   ];
 }

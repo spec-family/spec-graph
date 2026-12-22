@@ -318,27 +318,35 @@ describe('the uncounted leg', () => {
   });
 
   it('says what to do with a line that looks blank, where the table goes on and where it ends', () => {
-    const said = (...rows: string[]): string[] =>
-      analyseSources([{ path: 'review.md', text: register('| `a` | Over. | done |', ...rows) }], {
-        registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
-      })
-        .diagnostics.filter((d) => d.rule === 'uncounted-register-row')
-        .map((d) => `${d.target} ${d.message} | ${d.hint}`);
-    const line = 'this table row in a register is no row the run counted, so no release can gate it: ';
-    expect(said(NBSP)).toEqual([
-      `review.md:6 ${line}it looks blank and holds U+00A0, so it is no blank line and ends no table | delete it where the table goes on, or make it an empty line where the table ends`,
-    ]);
-    expect(said('>')).toEqual([
-      `review.md:6 ${line}it is a block quote's empty line, where GitHub ends a table, but the release reads on to a blank line | delete it where the table goes on, or put an empty line in its place where the table ends`,
-    ]);
-    // Following the hint, each way: the row under a deleted line is counted
-    // and still open, and text under an empty line is no row of the table.
     const open = '| `b` | Again. | open (before v0.6.0) |';
-    const after = (...rows: string[]) => accountOf([{ path: 'review.md', text: register('| `a` | Over. | done |', ...rows) }]);
-    expect(after(NBSP, open)).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], blocking: [], passed: false });
-    expect(after(open)).toMatchObject({ uncounted: [], blocking: [{ line: 6 }], passed: false });
-    expect(after(NBSP, 'Text.')).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], passed: false });
-    expect(after('', 'Text.')).toMatchObject({ uncounted: [], passed: true });
+    for (const form of ['any', 'strict'] as const) {
+      const registers = createRegisterCheck({ ...CONFIG, form }, parseRelease('0.6.0'))!;
+      const run = (...rows: string[]) => analyseSources([{ path: 'review.md', text: register('| `a` | Over. | done |', ...rows) }], { registers });
+      const said = (...rows: string[]): string[] =>
+        run(...rows)
+          .diagnostics.filter((d) => d.rule === 'uncounted-register-row')
+          .map((d) => `${d.target} ${d.message} | ${d.hint}`);
+      const line = 'this table row in a register is no row the run counted, so no release can gate it: ';
+      // GitHub ends the table at some of these and not at others, so the
+      // reason says what holds of each: the release reads on past it.
+      for (const blank of [NBSP, `\t${NBSP}`, `    ${NBSP}`, `> ${NBSP}`]) {
+        expect(said(blank), form).toEqual([
+          `review.md:6 ${line}it looks blank and holds U+00A0, so it is no blank line, and the release reads on past it | delete it where the table goes on, or make it an empty line where the table ends`,
+        ]);
+        expect(run(blank, open).account, form).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], blocking: [], passed: false });
+      }
+      for (const blank of ['>', '> >', '    >']) {
+        expect(said(blank), form).toEqual([
+          `review.md:6 ${line}it holds nothing but ">", so it is no blank line, and the release reads on past it | delete it where the table goes on, or put an empty line in its place where the table ends`,
+        ]);
+        expect(run(blank, open).account, form).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], blocking: [], passed: false });
+      }
+      // Following the hint, each way: the row under a deleted line is counted
+      // and still open, and text under an empty line is no row of the table.
+      expect(run(open).account, form).toMatchObject({ uncounted: [], blocking: [{ line: 6 }], passed: false });
+      expect(run(NBSP, 'Text.').account, form).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], passed: false });
+      expect(run('', 'Text.').account, form).toMatchObject({ uncounted: [], passed: true });
+    }
   });
 
   it('says of a heading right under a table that it needs a blank line above it', () => {

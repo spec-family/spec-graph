@@ -161,7 +161,8 @@ A row can name the release it must be closed before, in its status cell:
     heading or a fence opener right under a table, which GitHub ends the
     table at: its hint asks for a blank line above it. A line that looks
     blank and holds a character that shows as nothing is one too, and the
-    finding names the character, such as `U+00A0`;
+    finding names the character, such as `U+00A0`. So is a line that holds
+    nothing but `>`, the empty line of a block quote;
   - **malformed**, `malformed-release-target`, and **blocking**,
     `unmet-release-target`, as above;
   - **unformed**, `malformed-register-line`, only where `"form": "strict"`
@@ -218,6 +219,11 @@ A row can name the release it must be closed before, in its status cell:
     "passed": false
   }
   ```
+
+  An `uncounted` line's `cause` words its finding. Where it is
+  `looks-blank`, a `character` such as `"U+00A0"` names the first
+  character on the line that shows as nothing; a line that holds nothing
+  but `>` has the cause and no `character`.
 
   `waived` lists each rule a typed `--rule` waived, whether or not its
   list held anything, and `passed` is true where every list is empty or

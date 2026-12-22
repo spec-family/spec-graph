@@ -203,6 +203,11 @@ key of 50,000 characters printed 228 MB.
 - **The finding that counts the rest is one of them**: the same rule,
   severity, file and line, so whatever sets, lowers or forgives one does
   the same to it. Eight is what a finding's related places stop at too.
+- **What counts findings counts nine of such a row**, however many
+  malformed targets it holds. A run that failed on `--max-warnings` for
+  that count can pass. A baseline recorded with nine forgives any later
+  growth of the row, under `--ratchet` too, though not in a release run,
+  where no baseline holds a malformed target.
 - **The bound hides no release.** The target is the first one that reads,
   looked for to the end of the cell, and a row whose target stands after
   its eighth malformed one still blocks the release, with

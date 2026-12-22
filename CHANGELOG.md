@@ -140,9 +140,12 @@ below that can is listed under Changed, with what to do.
   `"K-1" opens more release targets that are malformed, 12492 past the 8
   listed` (ADR-0032, amended 2026-12-22). A row with up to eight reads as it
   did, and a target that reads is found wherever it stands in the cell.
-  Upgrading: a `--baseline` that accepted a row with ten or more holds a
-  larger count than the run finds, so `--ratchet` asks for it to be
-  recorded again.
+  Upgrading: such a row counts nine toward `--max-warnings`, however many
+  it holds, so a run that failed on that count can pass. A `--baseline`
+  that accepted a row with ten or more holds a larger count than the run
+  finds, so `--ratchet` asks for it to be recorded again. One recorded
+  with nine forgives any later growth of that row, though not in a
+  `--release` run, where no baseline holds a malformed target.
 
 ## 0.31.0
 

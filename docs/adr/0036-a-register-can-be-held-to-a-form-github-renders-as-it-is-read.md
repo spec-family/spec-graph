@@ -166,7 +166,7 @@ lies between the delimiter and the next blank line, where the naive reader
 reads a body line. A fence's content holds no row on either reading that
 counts: the form reads none there, and a register table in a fence is the
 account's uncounted line. `tests/register-form.test.ts` holds this over the
-fixtures and in-form texts.
+texts it reads, those refused included, for the rows before the refusal.
 
 ### One rule, the account's fifth leg
 
@@ -181,7 +181,14 @@ fixtures and in-form texts.
 - One defect is one finding: a line where `uncounted-register-row` or
   `malformed-release-target` already speaks gets no form finding beside it.
   The leg still holds the line, so waiving that rule alone does not pass
-  the release.
+  the release. Where a typed `--rule` lowers that finding to a warning and
+  the form's stays an error, both show, so a failing run always shows an
+  error it fails on.
+- A key cell that holds no key is the account's uncounted line in every
+  mode. The form reads a word such as `TBD` as a key like any other, so
+  that line is `uncounted` alone; an empty cell, an anchor alone and a
+  placeholder of punctuation, such as `-`, are outside the form's key
+  grammar too, and are in both lists.
 - JSON carries `unformed` in the account and `"form": "strict"` on each
   register only where the configuration asks for the form, so a consumer's
   contract check can assert that the form was in force. Under `"any"` the

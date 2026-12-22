@@ -122,8 +122,9 @@ below that can is listed under Changed, with what to do.
   spec-graph reads is the one the form reads, key and status word alike.
   The first line outside the form is `malformed-register-line`, a
   warning in an ordinary `check` and an error in a release run, the
-  account's fifth list, `unformed`. Under `"any"`, the default, nothing
-  changes, the JSON included.
+  account's fifth list. The JSON names both: `account.unformed` holds the
+  line, and each entry of `registers` carries `"form": "strict"`. Under
+  `"any"`, the default, nothing changes, the JSON included.
 
 ## 0.31.0
 

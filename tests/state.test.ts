@@ -439,6 +439,22 @@ describe('the marker reader', () => {
   };
   const NBSP = '\u00a0';
 
+  it('reads a body by its length, by charAt and by an expression, and in no other way', () => {
+    // These are what tests/growth.test.ts counts. An index into a string, or
+    // a loop over a copy of it, cannot be counted, so here each throws.
+    const body = 'x. Done (a): y\n\n  - **moot** x\n1) TBD - z';
+    const guarded = new Proxy({}, {
+      get: (_, key) => {
+        if (key === 'length') return body.length;
+        if (key === 'charAt') return (at: number) => body.charAt(at);
+        if (key === Symbol.toPrimitive) return () => body;
+        throw new Error(`the body was read by ${String(key)}`);
+      },
+    }) as string;
+    expect(markers(body)).toEqual(['3-7 Done', '22-26 moot', '34-37 TBD']);
+    expect(findMarkers(guarded)).toEqual(findMarkers(body));
+  });
+
   it('starts a statement at each kind of line end', () => {
     holds([
       ['x\ndone: y', '2-6 done'],

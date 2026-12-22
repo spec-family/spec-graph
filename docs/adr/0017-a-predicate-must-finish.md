@@ -171,7 +171,7 @@ hold long comments, took three minutes, and takes under two seconds now.
 - **What still grows with the square.** No expression grows on the blanks
   that stand for code and comments. But some twenty-five, most of them over
   one line, grow on a long run of one kind of character: `[` or `![` in an
-  item, a cell or a status, spaces inside a heading, stops at the end of a
+  item, a cell or a status, spaces inside a heading, stops inside a
   link's target. `summarise` in `src/extract.ts` reads an item's first line
   unmasked, so an unclosed `[` in a code span or a comment there counts as
   well, at one for every sixty characters. Such a line has to hold thousands

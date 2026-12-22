@@ -366,7 +366,8 @@ describe('the strict form reader', () => {
     // seconds over the first line on the machine that found it, and reads it
     // in milliseconds now. Runs of different lengths that nothing closes are
     // the longest search of all, and the first of them refuses the line.
-    const spans = '`a`'.repeat(10_000);
+    // The space keeps two spans' ticks from being one run.
+    const spans = Array.from({ length: 10_000 }, () => '`a`').join(' ');
     const unclosed = Array.from({ length: 300 }, (_, i) => '`'.repeat(300 - i)).join(' ');
     for (const [line, expected] of [
       [`A ${spans}`, 'in form'],

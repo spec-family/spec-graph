@@ -368,10 +368,11 @@ export function unlistedRegisters(files: readonly string[], unlisted: readonly s
  * outermost first, each name once: every one on its path that the walk skips
  * by default and the run has not given back already. None where giving them
  * all back is not enough: the run's patterns miss the file, or an ignore of
- * the run's own takes it out (ADR-0035).
+ * the run's own takes it out (ADR-0035). A file called `target` goes with
+ * the names given back already: the walk reads it with that name or without.
  */
 function skippedDirectories(path: string, readsWith: (path: string, directories: readonly string[]) => boolean): string[] {
-  const skipped = [...new Set(path.split('/').slice(0, -1))].filter((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name));
+  const skipped = [...new Set(path.split('/'))].filter((name) => DEFAULT_IGNORED_DIRECTORIES.includes(name));
   if (!readsWith(path, skipped)) return [];
   return skipped.filter((name) => !readsWith(path, skipped.filter((other) => other !== name)));
 }

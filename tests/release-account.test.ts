@@ -299,7 +299,7 @@ describe('the uncounted leg', () => {
     expect(under(of(0x20, 0x200b, 0xa0, 0x200b))).toEqual([{ ...at, cause: 'looks-blank', character: 'U+200B' }]);
     for (const line of ['', ' ', '\t', ' \t ']) expect(under(line), JSON.stringify(line)).toEqual([]);
     // The markers of a block quote and no more: no character to name.
-    for (const line of ['>', '> ', ' > >\t']) expect(under(line), line).toEqual([{ ...at, cause: 'looks-blank' }]);
+    for (const line of ['>', '> ', ' > >\t']) expect(under(line), line).toStrictEqual([{ ...at, cause: 'looks-blank' }]);
     // Anything that shows, before the character, after it or beside the
     // markers. A `>` after other text is no marker, so it shows too.
     for (const line of [`${NBSP}x`, `x${NBSP}`, '> x', `${NBSP}>`, '-', of(0x1f600), of(0xfffd)]) {

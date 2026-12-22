@@ -254,8 +254,10 @@ scanner, the front-matter reader, the glob matcher, the query parser and the
 regular-expression matcher behind `~=` are all written here or in
 [spec-core](https://github.com/spec-family/spec-core), the library the spec-*
 tools share, whose code is copied into `src/vendor/` and checked by hash rather
-than installed. So the whole package is auditable in an afternoon — and nothing
-in the pipeline can take longer than its input.
+than installed. So the whole package is auditable in an afternoon — and the
+pipeline takes time in proportion to its input, but for some expressions whose
+time can grow with the square of one very long line
+([ADR-0017](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0017-a-predicate-must-finish.md)).
 
 **Verified, not just covered.** 3,523 tests; 99.67% statement and 99.89% line
 coverage. Coverage says a line ran, so the suite is also held to its mutants -

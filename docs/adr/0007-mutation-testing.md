@@ -718,6 +718,10 @@ match, where `matchAll` cannot, and steps past by hand (`execPast` in
 `state.ts`, whose six mutants its own tests kill by assertion). Every output
 over the fixtures and the four family repositories is byte-identical.
 
+*Amended 2026-12-23.* `execPast` is gone: the markers are read in one walk
+over the body, and no scan resumes inside its match
+([ADR-0017](0017-a-predicate-must-finish.md), amended the same day).
+
 All 191 were replayed on the change: applied to the source, the whole suite
 run as Stryker runs a static mutant, stopping at the first failure, with the
 clock the tests read held at 0 and a limit of 120 seconds.

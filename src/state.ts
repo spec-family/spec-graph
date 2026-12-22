@@ -185,7 +185,7 @@ const STATE_ALIASES: ReadonlyMap<string, Disposition> = new Map<string, Disposit
   ['moot', 'obviated'],
 ]);
 
-const MARKER_PATTERN = buildMarkerPattern();
+const PHRASE = phrasePattern();
 const MARKER_LOOKUP = markerLookup();
 
 export interface StateInput {
@@ -336,88 +336,142 @@ interface MarkerHit {
   readonly end: number;
 }
 
-function buildMarkerPattern(): RegExp {
+/**
+ * The phrases of the table as one expression, to read one at a given place.
+ *
+ * This and the three under it are what the walk below reads by. Each starts
+ * where it is told and reads a bounded number of characters: none holds a `*`,
+ * a `+` or an open `{n,}`. What can be of any length is a loop.
+ */
+function phrasePattern(): RegExp {
   const phrases = Object.values(MARKERS)
     .flat()
-    // Longest first so `partially resolved` is not eaten by `resolved`.
+    // Longest first so `complete` does not read the start of `completed`.
     .sort((a, b) => b.length - a.length)
     .map(escapeRegExp)
     // Allow the writer to space, hyphenate or underscore a multi-word marker
     // whichever way, and to type its apostrophe straight or curly.
     .map((phrase) => phrase.replace(/\\?[ -]/g, '[ _\\-]').replace(/'/g, "['’]"));
-
-  return new RegExp(
-    // A marker only counts at the start of a statement: the start of the item,
-    // a new line, after a sentence ends, or after an emphasis opener.
-    String.raw`(?:^|\n|[.?!]\s+|[(\[])` +
-      // Skip block-quote and list markers, but only when the marker character is
-      // followed by whitespace. Without that guard the `*` of `**Resolved**`
-      // reads as a bullet and the emphasis wrapper is lost.
-      String.raw`(?:[ \t>•]|(?:[-*+]|\d{1,9}[.)])[ \t]+)*` +
-      // Optional emphasis wrapper, remembered so `**Moot**` qualifies without a colon.
-      String.raw`(\*{1,2}|_{1,2})?` +
-      String.raw`\s*(${phrases.join('|')})` +
-      String.raw`(\*{1,2}|_{1,2})?` +
-      // An optional dated parenthetical: `Resolved (2026-03):`.
-      String.raw`\s*(?:[(\[][^)\]\n]{0,60}[)\]])?` +
-      // Optional, and validated in code below: an emphasised or shouted marker
-      // stands on its own, a bare lower-case word never does.
-      String.raw`\s*([:：]|[-–—]\s|\.|$|\n)?`,
-    'gim',
-  );
+  return new RegExp(phrases.join('|'), 'iy');
 }
 
-function findMarkers(body: string): MarkerHit[] {
+/**
+ * A block-quote mark or a list marker, which a statement may open with. A list
+ * marker is one only before a space or a tab: without that the `*` of
+ * `*Resolved*` reads as a bullet and the emphasis is lost. `1.` is not here,
+ * because its stop starts a statement as any other does.
+ */
+const QUOTE_OR_LIST = /[>•]|(?:[-*+]|\d{1,9}\))(?=[ \t])/y;
+const EMPHASIS = /\*{1,2}|_{1,2}/y;
+/** An optional dated parenthetical: `Resolved (2026-03):`. */
+const PARENTHETICAL = /[(\[][^)\]\n]{0,60}[)\]]/y;
+/** What after a phrase makes a marker of it, a dash only before a blank. */
+const QUALIFIER = /[:：.]|[-–—]\s/y;
+
+/** Where a statement can start: at the start of a line, a bracket or a stop. */
+const START = /^|[(\[.?!]/gm;
+/** The characters `^` stands after. */
+const LINE_END = /[\n\r\u2028\u2029]/;
+const BLANK = /\s/;
+
+/**
+ * Every marker of a body, found in one walk forward.
+ *
+ * A marker counts only where a statement starts: at the start of the item or
+ * of a line, after the end of a sentence, or after an opening bracket, with
+ * nothing between but quote and list markers, one emphasis and blanks. The
+ * walk either stands there or goes to the next start.
+ *
+ * Every turn goes on from past what it read, so a character is read a bounded
+ * number of times whatever stands around it. The expression this replaces read
+ * a run of blanks once for each way of sharing it out, and again from each
+ * line end in it, and a masked code block is such a run (ADR-0017). Only the
+ * tail of a marker is read again, by the walk that goes on from the marker,
+ * and the 60 characters of a parenthetical bound how many tails share a place.
+ *
+ * Exported for its tests, which hold the whole list: a resolved state shows
+ * only the marker that won and those that disagree with it. It is no part of
+ * the package's interface.
+ */
+export function findMarkers(body: string): MarkerHit[] {
   const out: MarkerHit[] = [];
+  // Whether a quote mark, a list marker or an emphasis may stand here: not
+  // after an emphasis, nor after a blank that is no space, tab or line end.
+  let open = true;
+  let emphasisOpen = false;
 
-  MARKER_PATTERN.lastIndex = 0;
-  for (let m = MARKER_PATTERN.exec(body); m !== null; m = execPast(MARKER_PATTERN, body, m.index)) {
-    const phrase = m[2] as string;
-    const emphasisOpen = m[1];
-    const emphasisClose = m[3];
-    // A dash arrives with the space after it. An absent qualifier is none of the
-    // four, so what stands in for it is equivalent as long as it is not one.
-    // Only the dash alternative puts a dash in the qualifier at all, so the
-    // anchor on the dash test decides nothing either.
-    const qualifier = m[4] ?? '';
-
-    const emphasised = emphasisOpen !== undefined && emphasisClose !== undefined;
-    const punctuated = qualifier === ':' || qualifier === '：' || /^[-–—]/.test(qualifier) || qualifier === '.';
-    const shouted = phrase === phrase.toUpperCase() && /[A-Z]/.test(phrase);
-
-    // Without one of these three the match is ordinary prose. "We resolved to
-    // keep the queue" must not close an item.
-    if (!emphasised && !punctuated && !shouted) continue;
-
-    // Every phrase the pattern matches is a table phrase respelled, so this
-    // narrows the type and never skips: its mutant is equivalent.
-    const disposition = MARKER_LOOKUP.get(normalisePhrase(phrase));
-    if (!disposition) continue;
-
-    const start = (m.index ?? 0) + (m[0] as string).indexOf(phrase);
-    out.push({ disposition, raw: phrase, start, end: start + phrase.length });
-
-    // Overlapping alternatives would double-count; resume after this match.
-    MARKER_PATTERN.lastIndex = start + phrase.length;
+  let at = 0;
+  while (at < body.length) {
+    const char = body.charAt(at);
+    let next = at + 1;
+    const sentenceEnd = /[.?!]/.test(char) && BLANK.test(body.charAt(next));
+    if (BLANK.test(char)) {
+      open = LINE_END.test(char) || (open && /[ \t]/.test(char));
+    } else if (sentenceEnd || /[(\[]/.test(char)) {
+      open = true;
+      emphasisOpen = false;
+      // The blanks right after a stop belong to the sentence that ends, so
+      // none of them closes what follows.
+      if (sentenceEnd) next = pastBlanks(body, next);
+    } else {
+      const mark = open ? readAt(QUOTE_OR_LIST, body, at) : '';
+      const emphasis = open ? readAt(EMPHASIS, body, at) : '';
+      if (mark !== '') {
+        emphasisOpen = false;
+        next = at + mark.length;
+      } else if (emphasis !== '') {
+        open = false;
+        emphasisOpen = true;
+        next = at + emphasis.length;
+      } else {
+        const phrase = readAt(PHRASE, body, at);
+        if (phrase !== '') {
+          const end = at + phrase.length;
+          const tail = readTail(body, end);
+          // Without one of these three it is ordinary prose. "We resolved to
+          // keep the queue" must not close an item.
+          const qualified = (emphasisOpen && tail.emphasisClose) || tail.punctuated || phrase === phrase.toUpperCase();
+          if (qualified) out.push({ disposition: MARKER_LOOKUP.get(normalisePhrase(phrase))!, raw: phrase, start: at, end });
+          // On from the marker, so that the stop that qualified it can start
+          // the next statement. Prose is passed over with its tail.
+          next = qualified ? end : tail.end;
+        }
+        next = nextStart(body, next);
+        open = true;
+        emphasisOpen = false;
+      }
+    }
+    at = next;
   }
 
   return out;
 }
 
-/**
- * `exec` from past where the last match began.
- *
- * The other scans over a /g pattern use `matchAll`, which steps past an empty
- * match. This one cannot: it resumes inside its match, on the stop a marker's
- * qualifier took, so that the stop can start the next statement. No marker is
- * empty, so no match is, and the resume is always past where its match began.
- * A marker emptied by mistake would match empty at the start of every line,
- * and `exec` would find it there for ever; this steps past it, and the marker
- * tests fail instead.
- */
-export function execPast(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
-  if (pattern.lastIndex <= index) pattern.lastIndex = index + 1;
-  return pattern.exec(text);
+/** What follows a phrase: whether an emphasis closes on it, whether a stop makes a marker of it, and where that stop would stand. */
+function readTail(body: string, from: number): { readonly emphasisClose: boolean; readonly punctuated: boolean; readonly end: number } {
+  const close = readAt(EMPHASIS, body, from);
+  const at = pastBlanks(body, from + close.length);
+  const end = pastBlanks(body, at + readAt(PARENTHETICAL, body, at).length);
+  return { emphasisClose: close !== '', punctuated: readAt(QUALIFIER, body, end) !== '', end };
+}
+
+/** What a sticky pattern reads at a place, or `''`. */
+function readAt(pattern: RegExp, body: string, at: number): string {
+  pattern.lastIndex = at;
+  return pattern.exec(body)?.[0] ?? '';
+}
+
+/** The first place from `from` on that holds no blank. */
+function pastBlanks(body: string, from: number): number {
+  let at = from;
+  while (BLANK.test(body.charAt(at))) at += 1;
+  return at;
+}
+
+/** The first place from `from` on where a statement can start, or the end. */
+function nextStart(body: string, from: number): number {
+  START.lastIndex = from;
+  return START.exec(body)?.index ?? body.length;
 }
 
 /** Built once: this used to be rebuilt for every item in the corpus. */

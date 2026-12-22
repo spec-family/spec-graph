@@ -86,8 +86,10 @@ matches another register as well passes over it.
 A register is **read** when the run made a document of it and the extractor
 found a register table in it. Each one there and not read is an `unread`
 entry, and the reason only annotates it: `left-out` by the patterns, an
-ignore or typed paths, naming a directory the walk skips by default where
-giving that directory back is what has the run read it; `size`;
+ignore or typed paths, naming every directory on its path that the walk
+skips by default and the run has not given back, outermost first, where
+giving them back is what has the run read it, since giving back one of two
+leaves the walk to skip the other; `size`;
 `unreadable`, a file whose read failed or a directory under a pattern that
 the walk could not list; `no-document`, the catch-all for a file the run
 read and made no document of, `@spec-ignore` today and any directive that
@@ -149,11 +151,18 @@ line.
 Each uncounted line carries a cause for its message: the reason the
 extractor skipped the row (`empty`, `anchor-only`, `placeholder`,
 `punctuation`), `left-out` for a key another row or a log holds,
-`not-a-register-table`, `heading-or-fence`, `after-unclosed-comment`, or
-`not-counted`. `heading-or-fence` is an ATX heading or a fence opener right
+`not-a-register-table`, `heading-or-fence`, `after-unclosed-comment`,
+`looks-blank`, or `not-counted`. `heading-or-fence` is an ATX heading or a fence opener right
 under a table the extractor read, which ended that table on the line
 above: a fence's closing line, or a `#` line in a fenced pipe table, is
-under no table on GitHub, and its remedy is to move the fence out. The
+under no table on GitHub, and its remedy is to move the fence out.
+`looks-blank` is a line that shows nothing and is not blank, since nobody
+can see why it is a finding: it holds a character that shows as nothing, a
+no-break space or a zero-width one, and the entry's `character` names the
+first, or it is the markers of a block quote alone, which end a table on
+GitHub and not here. Its hint takes two cases apart: between two rows the
+line is deleted, since an empty line there would leave the rows under it
+in no table and out of the account. The
 account never reads a cause to decide anything, so a way of losing a row
 that nobody has listed is still a line with nothing on it. Each line after
 an unclosed comment is a finding of its own: each is a row the release did

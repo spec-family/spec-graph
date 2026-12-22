@@ -35,10 +35,10 @@ below that can is listed under Changed, with what to do.
   directory skipped by default, over the size a file is read up to, a read
   or a directory listing that failed, `@spec-ignore`, or no table under a
   register's header - and each pattern that matches no register, at the
-  configuration file. Where a directory skipped by default is what leaves
+  configuration file. Where directories skipped by default are what leave
   a register out, and only there, the hint names `!**/<directory>/**` for
-  `registers.files`, which keeps it out, and `--ignore "!<directory>"`,
-  which gives the directory back.
+  `registers.files`, which keeps it out, and `--ignore "!<directory>"`
+  for each of them, which gives the directory back.
   A link is not followed, so a register reached only through one is not
   there: a pattern that names it alone matches no register, and a glob
   that matches another register as well, such as `docs/**/review.md`,
@@ -57,7 +57,9 @@ below that can is listed under Changed, with what to do.
   in a fence or a comment in a register is counted as such lines: move it
   out of the register. A heading or a fence opener right under a table,
   which GitHub ends the table at, is such a line too, and its hint asks for
-  a blank line above it.
+  a blank line above it. So is a line that looks blank and holds a
+  character that shows as nothing, such as a no-break space, and its
+  finding names the character.
 - **The exit of a release run reads the account.** It is 1 where an error
   finding remains, as before, and also where a register is unread, a line
   uncounted, a target malformed or an open row reached, whatever the

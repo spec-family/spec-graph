@@ -311,7 +311,7 @@ describe('a register the release gates and the run makes no document of', () => 
       // A baseline that records the finding does not hold it.
       const { graph, diagnostics } = analyseSources([], {
         registers: createRegisterCheck(files.registers, parseRelease('0.6.0')),
-        unreadRegisters: [{ reason: 'left-out', path: 'docs/review.md', directory: null }],
+        unreadRegisters: [{ reason: 'left-out', path: 'docs/review.md', directories: [] }],
       });
       expect(diagnostics).toEqual([expect.objectContaining({ rule: 'unread-register', message: finding.message })]);
       await writeFile(`${root}/debt.json`, formatBaseline(graph, diagnostics));
@@ -402,6 +402,59 @@ describe('a register the release gates and the run makes no document of', () => 
         ],
       ]);
       expect(await run(registers('**/review.md', '!**/node_modules/**', '!**/vendor/**', '!**/dist/**'))).toEqual([EXIT_OK, []]);
+    });
+  });
+
+  it('names every directory the walk skips on the way to a register, so that following the hint reads it', async () => {
+    await inRepository('nested', async (run, root) => {
+      const put = async (path: string): Promise<void> => {
+        await mkdir(`${root}/${path.slice(0, path.lastIndexOf('/'))}`, { recursive: true });
+        await writeFile(`${root}/${path}`, CLOSED);
+      };
+      const release = ['check', '--release', '0.6.0'];
+      await rm(`${root}/docs/review.md`);
+      await put('build/dist/review.md');
+      const twice = registers('build/dist/review.md');
+      const under = (directories: string, hint: string): Checked => [
+        EXIT_FAILED,
+        [unread('build/dist/review.md', `the run leaves it out: it is under ${directories} the walk skips by default`, hint)],
+      ];
+      expect(await run(twice)).toEqual(
+        under(
+          'build/ and dist/, directories',
+          'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directories back with --ignore "!build" --ignore "!dist", or "!build" and "!dist" in "ignore"',
+        ),
+      );
+      // Each half of the hint, followed as it is written.
+      expect(await run(twice, ...release, '--ignore', '!build', '--ignore', '!dist')).toEqual([EXIT_OK, []]);
+      expect(await run({ ...twice, ignore: ['!build', '!dist'] })).toEqual([EXIT_OK, []]);
+      // One given back already is not named again, whichever it is.
+      const dist = under('dist/, a directory', 'add "!**/dist/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!dist", or "!dist" in "ignore"');
+      const build = under('build/, a directory', 'add "!**/build/**" to "registers.files" where it is not a register of yours, or give the directory back with --ignore "!build", or "!build" in "ignore"');
+      expect(await run({ ...twice, ignore: ['!build'] })).toEqual(dist);
+      expect(await run(twice, ...release, '--ignore', '!dist')).toEqual(build);
+      // Where the patterns or an ignore leave it out all the same, giving
+      // the directories back is no remedy, and none is named.
+      expect(await run({ ...twice, patterns: ['notes/*.md'] })).toEqual([EXIT_FAILED, [unread('build/dist/review.md', ...LEFT_OUT)]]);
+      expect(await run({ ...twice, ignore: ['!build', '!dist', 'build/**'] })).toEqual([EXIT_FAILED, [unread('build/dist/review.md', ...LEFT_OUT)]]);
+
+      // Three of them, one twice, and a directory between them the walk reads.
+      const deep = 'node_modules/kit/dist/node_modules/out/review.md';
+      await put(deep);
+      expect(await run(registers('build/dist/review.md', '!**/build/**', deep))).toEqual([
+        EXIT_FAILED,
+        [
+          noRegister('build/dist/review.md'),
+          unread(
+            deep,
+            'the run leaves it out: it is under node_modules/, dist/ and out/, directories the walk skips by default',
+            'add "!**/node_modules/**" to "registers.files" where it is not a register of yours, or give the directories back with --ignore "!node_modules" --ignore "!dist" --ignore "!out", or "!node_modules", "!dist" and "!out" in "ignore"',
+          ),
+        ],
+      ]);
+      expect(await run(registers(deep), ...release, '--ignore', '!node_modules', '--ignore', '!dist', '--ignore', '!out')).toEqual([EXIT_OK, []]);
+      await put('docs/review.md');
+      expect(await run(registers('**/review.md', '!**/build/**', '!**/node_modules/**'))).toEqual([EXIT_OK, []]);
     });
   });
 
@@ -532,8 +585,8 @@ describe('a register the release gates and the run makes no document of', () => 
       await writeFile(`${root}/build/ledger.md`, CLOSED);
       const options = { root, patterns: ['notes/*.md'], registers: { ...CONFIG, files: ['build/ledger.md'] }, release: parseRelease('0.6.0') };
       const unreadIn = async (extra: object): Promise<unknown> => (await analyse({ ...options, ...extra })).account?.unread;
-      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] } })).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: 'build' }]);
-      expect(await unreadIn({})).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directory: null }]);
+      expect(await unreadIn({ orientation: { files: ['**/ledger.md'] } })).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directories: ['build'] }]);
+      expect(await unreadIn({})).toEqual([{ reason: 'left-out', path: 'build/ledger.md', directories: [] }]);
       // Given back, the orientation walk reads it.
       expect(await unreadIn({ orientation: { files: ['**/ledger.md'] }, ignore: ['!build'] })).toEqual([]);
     });

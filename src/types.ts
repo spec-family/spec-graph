@@ -750,9 +750,9 @@ export interface SkippedFile {
  * A configured register the run did not read (ADR-0035), with why: a
  * `registers.files` pattern that matches no register - no file, or only
  * files a `!` takes back - placed in the configuration file `config`; a file
- * the run's patterns or an ignore leave out, with the directory the walk
- * skips by default that leaves it out, where giving that directory back
- * would read it; one over `limit`, the size a file is read up to; one the
+ * the run's patterns or an ignore leave out, with the directories on its
+ * path that the walk skips by default, outermost first, where giving them
+ * back would read it, and none where it would not; one over `limit`, the size a file is read up to; one the
  * read failed on, or a directory under a pattern the walk could not list
  * (`listing`);
  * one the run read and made no document of, which `@spec-ignore` in it does;
@@ -762,7 +762,7 @@ export interface SkippedFile {
  */
 export type UnreadRegister =
   | { readonly reason: 'no-file'; readonly pattern: string; readonly config: string }
-  | { readonly reason: 'left-out'; readonly path: string; readonly directory: string | null }
+  | { readonly reason: 'left-out'; readonly path: string; readonly directories: readonly string[] }
   | { readonly reason: 'size'; readonly path: string; readonly limit: number }
   | { readonly reason: 'unreadable'; readonly path: string; readonly listing?: true | undefined }
   | { readonly reason: 'no-document' | 'no-table'; readonly path: string };
@@ -773,7 +773,8 @@ export type UnreadRegister =
  * what explains it, not for what dropped it (ADR-0035). The first four are a
  * register table's row that names nothing: no key cell or an empty one, a
  * key that is an anchor alone, a placeholder such as `TBD`, and punctuation
- * alone.
+ * alone. `looks-blank` is a line that shows nothing and is not blank: it
+ * holds a character that shows as nothing, or block-quote markers alone.
  */
 export type UncountedCause =
   | 'empty'
@@ -784,6 +785,7 @@ export type UncountedCause =
   | 'not-a-register-table'
   | 'after-unclosed-comment'
   | 'heading-or-fence'
+  | 'looks-blank'
   | 'not-counted';
 
 /** A table line of a read register that nothing the run counted explains (ADR-0035). */
@@ -793,6 +795,12 @@ export interface UncountedLine {
   readonly line: number;
   readonly role: 'header' | 'delimiter' | 'body';
   readonly cause: UncountedCause;
+  /**
+   * On a `looks-blank` line, the character it holds, as `U+00A0`. A line
+   * that holds several has its first one here; one of block-quote markers
+   * alone has none.
+   */
+  readonly character?: string;
 }
 
 /**

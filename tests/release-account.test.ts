@@ -10,7 +10,7 @@ import { createRegisterCheck, parseRelease } from '../src/registers.js';
 import { ACCOUNT_RULES, opensBlock, readTableLines, releaseAccount } from '../src/release-account.js';
 import { analyseSources } from '../src/runner.js';
 import { findSkippedRows } from '../src/sections.js';
-import type { RegistersConfig, ReleaseAccount, RuleId, UnreadRegister } from '../src/types.js';
+import type { RegistersConfig, ReleaseAccount, RuleId, UncountedLine, UnreadRegister } from '../src/types.js';
 
 /**
  * A release as an account of its registers (ADR-0035): what is there less
@@ -234,7 +234,7 @@ describe('the uncounted leg', () => {
     // reads its header and delimiter row as body: lines no counted row
     // explains, of a table whose header is a register's all the same.
     expect(uncounted(register('| `a` | Over. | done |', NBSP, ...HEADER, '| `b` | Again. | done |'))).toEqual([
-      '6 body not-counted',
+      '6 body looks-blank',
       '7 body not-counted',
       '8 body not-counted',
     ]);
@@ -282,6 +282,63 @@ describe('the uncounted leg', () => {
       '7 body not-counted',
       '8 body not-counted',
     ]);
+  });
+
+  it('names the first character of a line that looks blank and is not, and counts a line of spaces and tabs as blank', () => {
+    const under = (line: string): readonly UncountedLine[] =>
+      accountOf([{ path: 'review.md', text: register('| `a` | Over. | done |', line, '| `b` | Again. | done |') }]).uncounted.filter((entry) => entry.line === 6);
+    const at = { file: 'review.md', line: 6, role: 'body' };
+    const of = (...codes: number[]): string => String.fromCodePoint(...codes);
+    // White space, characters a renderer leaves out, and a Braille pattern with no dots.
+    for (const code of [0xb, 0xc, 0x85, 0xa0, 0x2003, 0x2028, 0x3000, 0xad, 0x200b, 0x2060, 0xfeff, 0x3164, 0x2800, 0xe0020]) {
+      const character = `U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+      for (const line of [of(code), ` \t${of(code)}\t `, `> ${of(code)}`]) {
+        expect(under(line), character).toEqual([{ ...at, cause: 'looks-blank', character }]);
+      }
+    }
+    expect(under(of(0x20, 0x200b, 0xa0, 0x200b))).toEqual([{ ...at, cause: 'looks-blank', character: 'U+200B' }]);
+    for (const line of ['', ' ', '\t', ' \t ']) expect(under(line), JSON.stringify(line)).toEqual([]);
+    // The markers of a block quote and no more: no character to name.
+    for (const line of ['>', '> ', ' > >\t']) expect(under(line), line).toEqual([{ ...at, cause: 'looks-blank' }]);
+    // Anything that shows, before the character, after it or beside the
+    // markers. A `>` after other text is no marker, so it shows too.
+    for (const line of [`${NBSP}x`, `x${NBSP}`, '> x', `${NBSP}>`, '-', of(0x1f600), of(0xfffd)]) {
+      expect(under(line), line).toEqual([{ ...at, cause: 'not-counted' }]);
+    }
+  });
+
+  it('gives a line that looks blank the cause that says more, where there is one', () => {
+    // An empty key cell, a table of another kind, and a comment that never closes.
+    expect(uncounted(register('| `a` | Over. | done |', '| |'))).toEqual(['6 body empty']);
+    expect(uncounted([CLOSED, '| Name | Value |', '| --- | --- |', '| a | b |', `|${NBSP}|`, ''].join('\n')).at(-1)).toBe('10 body not-a-register-table');
+    expect(uncounted(register('| `a` | Over. | done |', '<!-- hidden', NBSP))).toEqual([
+      '6 body after-unclosed-comment',
+      '7 body after-unclosed-comment',
+    ]);
+  });
+
+  it('says what to do with a line that looks blank, where the table goes on and where it ends', () => {
+    const said = (...rows: string[]): string[] =>
+      analyseSources([{ path: 'review.md', text: register('| `a` | Over. | done |', ...rows) }], {
+        registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
+      })
+        .diagnostics.filter((d) => d.rule === 'uncounted-register-row')
+        .map((d) => `${d.target} ${d.message} | ${d.hint}`);
+    const line = 'this table row in a register is no row the run counted, so no release can gate it: ';
+    expect(said(NBSP)).toEqual([
+      `review.md:6 ${line}it looks blank and holds U+00A0, so it is no blank line and ends no table | delete it where the table goes on, or make it an empty line where the table ends`,
+    ]);
+    expect(said('>')).toEqual([
+      `review.md:6 ${line}it is a block quote's empty line, where GitHub ends a table, but the release reads on to a blank line | delete it where the table goes on, or put an empty line in its place where the table ends`,
+    ]);
+    // Following the hint, each way: the row under a deleted line is counted
+    // and still open, and text under an empty line is no row of the table.
+    const open = '| `b` | Again. | open (before v0.6.0) |';
+    const after = (...rows: string[]) => accountOf([{ path: 'review.md', text: register('| `a` | Over. | done |', ...rows) }]);
+    expect(after(NBSP, open)).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], blocking: [], passed: false });
+    expect(after(open)).toMatchObject({ uncounted: [], blocking: [{ line: 6 }], passed: false });
+    expect(after(NBSP, 'Text.')).toMatchObject({ uncounted: [{ line: 6 }, { line: 7 }], passed: false });
+    expect(after('', 'Text.')).toMatchObject({ uncounted: [], passed: true });
   });
 
   it('says of a heading right under a table that it needs a blank line above it', () => {
@@ -422,7 +479,7 @@ describe('the uncounted leg', () => {
       const path = `packages/a/${directory}/docs/review.md`;
       const [finding] = analyseSources([], {
         registers: createRegisterCheck(CONFIG, parseRelease('0.6.0'))!,
-        unreadRegisters: [{ reason: 'left-out', path, directory }],
+        unreadRegisters: [{ reason: 'left-out', path, directories: [directory] }],
       }).diagnostics;
       const pattern = /^add "([^"]*)" to "registers\.files" where it is not a register of yours, or /.exec(finding!.hint ?? '')?.[1];
       expect(pattern).toBe(`!**/${directory}/**`);
@@ -794,7 +851,7 @@ describe('a release run, end to end', () => {
     const files = { '.spec-graph.json': configured({ registers: { ...CONFIG, files: ['vendor/review.md'] } }), 'vendor/review.md': CLOSED };
     await inRepository('vendor', files, async (_run, json) => {
       const [code, report] = await json('check', '--release', '0.6.0');
-      expect([code, report.account.unread]).toEqual([EXIT_FAILED, [{ reason: 'left-out', path: 'vendor/review.md', directory: 'vendor' }]]);
+      expect([code, report.account.unread]).toEqual([EXIT_FAILED, [{ reason: 'left-out', path: 'vendor/review.md', directories: ['vendor'] }]]);
       const [given] = await json('check', '--release', '0.6.0', '--ignore', '!vendor');
       expect(given).toBe(EXIT_OK);
     });

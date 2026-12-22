@@ -23,8 +23,9 @@ reads findings passes it:
   register; a table after a `<!--` that never closes;
 - a row given a key that a row above it, or a log, already holds, with
   `duplicate-key` lowered by the release step;
-- a delimiter row the extractor reads and a simpler reader does not, with a
-  tab, a no-break space or a lone carriage return in it.
+- a row under a delimiter row with a tab or a no-break space among its
+  dashes, or a lone carriage return between its pipes, where no table is
+  read.
 
 The 2026-12-19 amendment closed the first of these one at a time, and
 named the second "not covered yet". A list of the ways a row can be lost is

@@ -146,11 +146,12 @@ at all.
 one.** `src/state.ts` found `Resolved:` and the like with one expression over
 the item's body, in which code and comments are blanked. Three parts of it
 could take the same blank, so it tried every way of sharing a run of them
-out, and it began again at every line end in the run. A comment of 200 lines
-after a sentence took about four seconds and a code span of 4,000 characters
-about 35, and each more list marker followed by four blanks took four times
-as long as the one before. One run over a large specification, whose items
-hold long comments, took three minutes, and takes under two seconds now.
+out, and it began again at every line end in the run. After a sentence, a
+comment of 200 lines of 45 to 60 characters took 4 to 7 seconds and a code
+span of 4,000 characters about 35, and each more list marker followed by four
+blanks took four times as long as the one before. One run over a large
+specification, whose items hold long comments, took minutes, and takes under
+two seconds now.
 
 - **The body is read in one walk forward** (`findMarkers`), which finds the
   same markers at the same places. The rule it keeps: a body is read by a
@@ -170,8 +171,8 @@ hold long comments, took three minutes, and takes under two seconds now.
   the clock could come first.
 - **What still grows with the square.** No expression grows on the blanks
   that stand for code and comments. But some twenty-five, most of them over
-  one line, grow on a long run of one kind of character: `[` or `![` in an
-  item, a cell or a status, spaces inside a heading, stops inside a
+  one line, grow on a long run of one kind of character, such as `[` or `![`
+  in an item, a cell or a status, spaces inside a heading, or stops inside a
   link's target. `summarise` in `src/extract.ts` reads an item's first line
   unmasked, so an unclosed `[` in a code span or a comment there counts as
   well, at one for every sixty characters. Such a line has to hold thousands

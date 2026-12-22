@@ -67,6 +67,12 @@ the runner already holds, and returns four lists:
 The last two are computed from the counted rows and the statuses, with the
 functions those rules use, and are not read back from the findings.
 
+*Amended 2026-12-22.* A register held to the strict form has a fifth list,
+**`unformed`**, its first line outside the form:
+`malformed-register-line`
+([ADR-0036](0036-a-register-can-be-held-to-a-form-github-renders-as-it-is-read.md)).
+It holds to everything this record says of the four.
+
 ### What is there, and what was read
 
 What is there is a second walk of `registers.files` with no ignore, no

@@ -5,9 +5,11 @@ run red or change what a script reads - a new finding, a changed exit code,
 input refused that was accepted, a renamed flag or JSON field - comes in a
 minor release, 0.9 to 0.10, with new features; a patch only reports less,
 fixes a crash, runs faster or corrects the documentation, so `^0.10.0` takes
-no release that can fail a build that passed. A flag, key or field is
-deprecated with a warning for at least one minor release before it goes, as
-the family's
+no release that can fail a build that passed. A security fix is the
+exception: it goes out as a patch of the latest minor even where a run that
+passed then fails, and its entry ends with an `Upgrading:` line that says what
+can now fail. A flag, key or field is deprecated with a warning for at least
+one minor release before it goes, as the family's
 [versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
 records.
 

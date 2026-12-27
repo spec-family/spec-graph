@@ -4,14 +4,15 @@
  *
  * On 2026-10-26 the five repositories moved from the GitHub organization
  * DescentVTT to spec-family, and the packages from the `@descent-vtt` scope
- * to `@spec-family` (spec-core's docs/adr/0005-the-family-contract.md,
- * amended 2026-10-26; ADR-0021 here, amended the same day). The old scope
+ * to `@spec-family` (spec-core's history-keeps-old-names:
+ * https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#history-keeps-old-names;
+ * ADR-0021 here, amended the same day). The old scope
  * written as present - in a command, an import or an example - names a
  * deprecated package, and the old owner in a path names a repository that is
  * not there. spec-core's tests/organization.test.ts holds its files the same
  * way.
  *
- * History keeps the old names as written, as that amendment has it: the
+ * History keeps the old names as written, as that rule has it: the
  * changelog, and a record or an amendment in an ADR, which says what was so
  * on its date. Elsewhere a passage that names the date of the move is about
  * the move and may name what it moved from - "Until 2026-10-26 the tools

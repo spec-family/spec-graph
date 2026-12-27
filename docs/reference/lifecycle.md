@@ -137,8 +137,7 @@ the same key with the same meaning:
 
 See [ADR-0002](https://github.com/spec-family/spec-graph/blob/main/docs/adr/0002-lifecycle-lattice.md), amended 2026-11-11, and
 spec-core's
-[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
-where a status is read.
+[status-not-read-by-path](https://github.com/spec-family/spec-core/blob/main/docs/rules/document-status.md#status-not-read-by-path).
 
 `archived` is none of the four. It is what spec-brief writes on a round of work
 it has closed, and every spec-* tool reads it as a **record**:

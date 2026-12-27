@@ -124,7 +124,7 @@ ordinary-looking refactor without a single test going red. If you are adding a
 heuristic, check that a mutant of it dies.
 
 The gate is the family's (spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[rules for the mutation gate](https://github.com/spec-family/spec-core/blob/main/docs/rules/mutation-gate.md);
 ADR-0007, amended 2026-12-06). A pull request runs the mutants of the lines it
 adds or changes, from its merge base, through the `mutation` job in `ci.yml`,
 which `all green` requires. It fails on a mutant no test detects and no comment
@@ -165,8 +165,8 @@ mutant a Timeout (`tests/mutation-order.test.ts` holds the order of the two).
 `tests/vendor.test.ts`. A change to it is made in spec-core and copied again,
 never made here. spec-core's `LICENSE` is copied beside it, and `package.json`
 ships it with the compiled copies. It is left out of the mutation runs and of
-coverage: its mutants are killed by spec-core's own suite ([its
-ADR-0001](https://github.com/spec-family/spec-core/blob/main/docs/adr/0001-one-core-copied-by-hash.md)),
+coverage: its mutants are killed by spec-core's own suite (its
+[copies-are-measured-here](https://github.com/spec-family/spec-core/blob/main/docs/rules/shared-core.md#copies-are-measured-here)),
 and counting them here would move this repository's score with code it does not
 own.
 

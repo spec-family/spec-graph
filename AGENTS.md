@@ -63,7 +63,7 @@ fix reads as if it had failed.
 
 **Mutation testing runs only in GitHub Actions**, through the family's gate
 (spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[rules for the mutation gate](https://github.com/spec-family/spec-core/blob/main/docs/rules/mutation-gate.md);
 ADR-0007, amended 2026-12-06). A pull request runs the mutants of the lines it
 changes (the `mutation` job in `ci.yml`, which `all green` requires) and fails
 on one that no test detects and no comment explains, and on a Timeout of
@@ -71,7 +71,8 @@ Stryker's clock.
 A stop on time alone is no verdict yet: the shard reruns it alone, with
 every limit four times wider (`MUTATION_LIMIT_FACTOR`, which
 `vitest.mutation.config.ts` multiplies its bounds by), and the rerun's
-result is the mutant's (spec-core's ADR-0010, 2026-12-12).
+result is the mutant's (spec-core's
+[stops-on-time-are-rerun](https://github.com/spec-family/spec-core/blob/main/docs/rules/mutation-gate.md#stops-on-time-are-rerun)).
 Every mutant runs weekly and before each release
 (`mutation.yml`) against `mutation-baseline.json`, and fails on one the record
 does not hold. Do not run Stryker locally. For new or changed code, replay its
@@ -109,16 +110,17 @@ never a bare `npx <name>`: before `npm ci` that fetches whatever the registry
 has under the name. `.npmrc` has npm stop there instead, and
 `tests/npm.test.ts` holds both. One of the family's own tools takes its
 package's full name (spec-core's
-[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md#names),
-Names).
+[full-package-names](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#full-package-names)).
 
 Every job names the image it runs on, never a `-latest` label, which GitHub
 moves: the suite's matrix runs Ubuntu 24.04 and 26.04, and coverage, the
 mutation runs and the release stay on `ubuntu-24.04`, where their numbers were
 measured. `tests/runner-images.test.ts` fails a label that names no image
-and a gate that leaves its own, and spec-core's
-[ADR-0008](https://github.com/spec-family/spec-core/blob/main/docs/adr/0008-toolchain.md)
-has the labels and the steps that move an image.
+and a gate that leaves its own. spec-core's
+[runner-images-named](https://github.com/spec-family/spec-core/blob/main/docs/rules/tests-and-toolchain.md#runner-images-named)
+has the labels, and
+[image-moves-on-purpose](https://github.com/spec-family/spec-core/blob/main/docs/rules/tests-and-toolchain.md#image-moves-on-purpose)
+the steps that move one in the matrix.
 
 ## Design rules
 

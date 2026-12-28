@@ -23,7 +23,7 @@ import * as frozen from './reference/graph-0.29.0-stem.js';
  * 0.29.0 read a stem, copied from spec-core b15c462 as it is there.
  *
  * The pipeline is imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 const file = (path: string, rest: Partial<IdentityInput> = {}): IdentityInput => ({

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * The module is imported inside the test, and nothing at the top of this file
  * reaches it. A vocabulary table that fails to build throws while the module
  * is being imported, which fails every file that imports it before a single
- * test exists - and the mutation runner reads a file with no tests in it as a
+ * test exists - and the mutation runner read a file with no tests in it as a
  * file with no failures, so a table that could not be built at all was being
  * reported as a survivor. Imported here, the failure lands inside a test.
  */

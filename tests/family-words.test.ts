@@ -14,7 +14,7 @@ import type { IdentityInput } from '../src/identity.js';
  * other features' `research.md` were PHASE-0 too, and left the graph.
  *
  * The pipeline is imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 const file = (path: string, rest: Partial<IdentityInput> = {}): IdentityInput => ({

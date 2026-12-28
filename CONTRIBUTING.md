@@ -240,12 +240,12 @@ mutated from then on, and `tests/mutation-unmeasured.test.ts` fails one that
 
 A mutation run counts a failed test, not a test file that failed to load. A table a
 mutant breaks while its module loads takes with it every file that imports the
-module at its top, and where nothing else fails the mutant reads as survived.
+module at its top, and where nothing else fails, Stryker reports the mutant as
+an error, and the gate fails on it (spec-core's
+[load-failure-gets-a-test](https://github.com/spec-family/spec-core/blob/main/docs/rules/mutation-gate.md#load-failure-gets-a-test)).
 `tests/loading.test.ts` imports each module of `src/` inside a test, so that
 failure is a test's; a new module goes on its list, which the file holds to the
-directory. A survivor Stryker marks static is checked for this before it is
-called a survivor: write it in by hand, run the suite, and read whether a test
-failed or a file did not load (ADR-0007, 2026-10-12).
+directory (ADR-0007, 2026-10-12).
 
 **Where an oracle exists, use it.** The matcher behind `~=` replaces a built-in
 engine, so its tests - in spec-core now, beside it - do not assert what its

@@ -11,7 +11,7 @@ import type { Source } from '../src/runner.js';
  * template.
  *
  * The pipeline is imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 async function analysed(files: Record<string, string>) {

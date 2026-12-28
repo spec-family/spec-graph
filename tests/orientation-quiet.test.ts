@@ -16,7 +16,7 @@ import type { OrientationConfig } from '../src/types.js';
  * CLAUDE.md and CONTRIBUTING.md gave more than thirty.
  *
  * The pipeline is imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 const CONFIG: OrientationConfig = { files: ['CLAUDE.md'], extensions: ['.md', '.ts', '.json', '.conf', '.txt', '.yml'], roots: ['packages/web'] };

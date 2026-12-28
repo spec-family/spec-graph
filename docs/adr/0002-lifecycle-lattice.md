@@ -133,7 +133,7 @@ as spec-guard reads one.** Spec Kit's header block writes `**Status**: Draft`,
 and so do design documents and postmortems; read as no status, a superseded
 design document holding open items passed. spec-core's family contract lists
 the label among the places a status is read
-([its ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
+([its ADR-0005](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md),
 amended 2026-09-30), and spec-guard has read it since; two tools reading one
 document differently is the disagreement that contract exists to prevent.
 
@@ -265,7 +265,7 @@ preamble, the first one, ranked last, and the same value. An ordered list,
 a marker with no space after it and an item indented into code are not
 read. spec-guard reads the same line, with the same expression, from the
 same week, and spec-core's family contract lists it
-([its ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md)).
+([its ADR-0005](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md)).
 
 *Amended 2026-12-05.* **A list history is read to its end.** A section
 that holds only a list read its first entry unless a later one retired the

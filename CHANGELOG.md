@@ -8,10 +8,11 @@ fixes a crash, runs faster or corrects the documentation, so `^0.10.0` takes
 no release that can fail a build that passed. A security fix is the
 exception: it goes out as a patch of the latest minor even where a run that
 passed then fails, and its entry ends with an `Upgrading:` line that says what
-can now fail. A flag, key or field is deprecated with a warning for at least
-one minor release before it goes, as the family's
-[versioning policy](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md)
-records.
+can now fail. A flag or key is deprecated with a warning for at least one
+minor release before it goes; a JSON field cannot warn, so the CHANGELOG
+announces it as long ahead. The family's policy is spec-core's
+[version-says-what-changes](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#version-says-what-changes)
+and [deprecated-before-removed](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md#deprecated-before-removed).
 
 ## 0.32.1
 
@@ -557,7 +558,7 @@ did not. No exit code changes.
   before each release against `mutation-baseline.json`. The sharded sweep on
   every push to main, the incremental sweep on pull requests and the `break`
   are gone (spec-core's
-  [ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+  [ADR-0010](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0010-the-family-mutation-gate.md);
   ADR-0007 and ADR-0019, amended 2026-12-06). Development only: nothing the
   package ships changes. Upgrading: nothing to do.
 

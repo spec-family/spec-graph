@@ -172,9 +172,9 @@ json` too: `tool`, `toolVersion`, the release that wrote it, `command`, and
 `schemaVersion`, which moves when a field is removed, renamed or given
 another meaning and not when one is added. A severity is `error`, `warning`
 or `note`, as SARIF writes them, and `summary` counts each (spec-core's
-[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md),
-amended 2026-11-12). The baseline is no such document, and keeps its own
-`version`.
+[one-json-envelope](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-output.md#one-json-envelope)
+and [severity-words](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-output.md#severity-words)).
+The baseline is no such document, and keeps its own `version`.
 
 Two fields say what the run read nothing in. `summary.duplicateIdFiles` is
 the files left out of the graph for an id another file already has, each

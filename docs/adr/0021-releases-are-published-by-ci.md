@@ -116,7 +116,7 @@ release does not wait for it.
 runs the tagged commit's mutants through `mutation.yml` and spec-core's
 workflow, and `pack` needs it: nothing is packed from a commit with an
 undetected mutant `mutation-baseline.json` does not hold (spec-core's
-[ADR-0010](https://github.com/spec-family/spec-core/blob/main/docs/adr/0010-the-family-mutation-gate.md);
+[ADR-0010](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0010-the-family-mutation-gate.md);
 [ADR-0007](0007-mutation-testing.md), amended 2026-12-06). The reason above
 was a score, which moved with the runner by more than any margin worth a
 gate. The record holds mutants, by file, mutator, text and replacement, and
@@ -237,7 +237,7 @@ same as far as a dry run goes.
 published from the repository `spec-family/spec-graph`: that day the family
 moved to a GitHub organization and an npm scope of its own, and its versions
 go on under the new names (spec-core's
-[ADR-0005](https://github.com/spec-family/spec-core/blob/main/docs/adr/0005-the-family-contract.md#names),
+[ADR-0005](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0005-the-family-contract.md#names),
 amended 2026-10-26). 0.2.0 to 0.20.0 were published as
 `@descent-vtt/spec-graph` from `DescentVTT/spec-graph`, and keep that name
 on the registry. The new package is set up on npmjs.com as the first of the

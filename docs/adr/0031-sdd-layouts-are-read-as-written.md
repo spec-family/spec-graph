@@ -71,7 +71,7 @@ configuration, and read as their tools mean them.**
   behind a configuration switch that is off by default: from the first
   release after round 27, JSON fields and exit codes stay unchanged for two
   minors, and a new behaviour ships opt-in first (spec-core's
-  [ADR-0009](https://github.com/spec-family/spec-core/blob/main/docs/adr/0009-versions-before-1-0.md),
+  [ADR-0009](https://github.com/spec-family/spec-core/blob/ad26cd8d38673a1e048352ea93a474b0866b6d7a/docs/adr/0009-versions-before-1-0.md),
   amended in round 27).
 - **A repository's own template names.** A name a layout gives every
   document that is not in the table, and that two files share, is still a

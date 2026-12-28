@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * the family's now, spec-guard's 20 MiB; the tests below set a small one.
  *
  * The pipeline is imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 // Named for the process: Stryker runs a test file in several workers at once,

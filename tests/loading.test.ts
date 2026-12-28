@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
  * A module builds its tables while it loads, and a mutant that breaks one
  * throws there. Every test file that imports the module at its top then fails
  * to load, before it has a test to fail, and a mutation sweep counts failed
- * tests: a file that did not load is none of them, so the mutant is scored as
- * survived while nothing works. Nothing at the top of this file reaches the
+ * tests: a file that did not load is none of them, so the mutant is reported
+ * as an error and not as killed. Nothing at the top of this file reaches the
  * source. Imported inside a test, the failure is that test's, whichever other
  * file imports the module and however it does (ADR-0007, 2026-10-12).
  *

@@ -1,7 +1,13 @@
 # AGENTS.md
 
 Working agreements for this repository. Short on purpose: the ADRs in
-`docs/adr/` carry the reasoning, and `CONTRIBUTING.md` carries the map.
+`docs/adr/` carry the reasoning, `CONTRIBUTING.md` carries the map, and
+spec-core's rules on
+[how a tool runs](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-runs.md),
+[what it writes](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-output.md),
+[documents and their status](https://github.com/spec-family/spec-core/blob/main/docs/rules/document-status.md) and
+[names, documents and releases](https://github.com/spec-family/spec-core/blob/main/docs/rules/tool-releases.md)
+are the contract every spec-* tool keeps.
 
 ## Invariants
 
@@ -179,9 +185,11 @@ value (ADR-0007, 2026-10-14).
 **A module that does not load fails no test.** A table a mutant breaks while
 its module loads takes every test file that imports the module at its top
 with it, and a mutation run counts failed tests, not files that did not load:
-the mutant reads as survived. `tests/loading.test.ts` imports each module inside
-a test, where the failure is that test's, and a new module goes on its list
-(ADR-0007, 2026-10-12).
+where no test fails, Stryker reports the mutant as an error, and the gate fails
+on it. `tests/loading.test.ts` imports each module inside a test, where the
+failure is that test's, and a new module goes on its list (ADR-0007, 2026-10-12;
+spec-core's
+[load-failure-gets-a-test](https://github.com/spec-family/spec-core/blob/main/docs/rules/mutation-gate.md#load-failure-gets-a-test)).
 
 **A test that writes to disk writes to a path named for its process**, and never
 changes a shared fixture. Stryker runs the same test file in several workers at

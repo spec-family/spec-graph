@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  * Added and nothing renamed: a report still prints `warn` and `info`.
  *
  * The modules are imported inside each test: a module that throws while it
- * loads fails no test, and a sweep reads that as a survived mutant.
+ * loads fails no test.
  */
 
 describe('a severity', () => {

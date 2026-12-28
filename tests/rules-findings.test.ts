@@ -15,8 +15,8 @@ import type { AnyRuleId, Diagnostic } from '../src/types.js';
  * The pipeline is imported inside each test rather than at the top of the file.
  * `rules.ts` parses its selectors while it loads, and a module that throws while
  * loading fails every file that imports it before any test runs: the suite goes
- * red, but a mutation sweep reads a file that never ran as a file with nothing
- * to say, and scores the mutant survived.
+ * red, but a mutation sweep counts failed tests, and a file that never ran has
+ * none, so the mutant is reported as an error and not as killed.
  */
 
 async function analyse(files: Record<string, string>, options: AnalyseSourcesOptions = {}) {
